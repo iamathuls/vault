@@ -5,6 +5,7 @@
 #include <SD_MMC.h>
 #include <Preferences.h>
 #include <esp_system.h>
+#include <esp_heap_caps.h>
 #include <esp_sleep.h>
 #include <mbedtls/gcm.h>
 #include <WiFi.h>
@@ -1741,20 +1742,92 @@ void drawChangePINScreen() {
 }
 void drawSystemInfoScreen() {
   drawHeader("SYSTEM DETAILS");
-  lcd.setTextDatum(middle_left); lcd.setTextColor(WHITE,BG); lcd.setTextSize(1);
-  char b[80]; int y=62;
-  snprintf(b,sizeof(b),"RAM free: %u KB / %u KB",ESP.getFreeHeap()/1024,ESP.getHeapSize()/1024); lcd.drawString(b,12,y); y+=24;
-  snprintf(b,sizeof(b),"RAM minimum free: %u KB",ESP.getMinFreeHeap()/1024); lcd.drawString(b,12,y); y+=24;
-  snprintf(b,sizeof(b),"Flash chip: %u MB",ESP.getFlashChipSize()/1048576); lcd.drawString(b,12,y); y+=24;
-  snprintf(b,sizeof(b),"Sketch: %u KB",ESP.getSketchSize()/1024); lcd.drawString(b,12,y); y+=24;
-  snprintf(b,sizeof(b),"Free OTA space: %u KB",ESP.getFreeSketchSpace()/1024); lcd.drawString(b,12,y); y+=24;
-  if(SD_MMC.cardSize()>0) {
-    snprintf(b,sizeof(b),"SD total: %u MB",SD_MMC.totalBytes()/1048576); lcd.drawString(b,12,y); y+=24;
-    snprintf(b,sizeof(b),"SD used: %u MB",SD_MMC.usedBytes()/1048576); lcd.drawString(b,12,y); y+=24;
-    snprintf(b,sizeof(b),"SD free: %u MB",(SD_MMC.totalBytes()-SD_MMC.usedBytes())/1048576); lcd.drawString(b,12,y); y+=24;
-  } else { lcd.drawString("SD card: unavailable",12,y); y+=24; }
-  if(vaultStorageReady && loadVaultAccounts()) { snprintf(b,sizeof(b),"Credentials: %u",vaultAccountCount); lcd.drawString(b,12,y); }
-  else lcd.drawString("Credentials: unavailable",12,y);
+  const uint16_t card = PANEL;
+  const uint16_t accent = CYAN;
+  const uint16_t dim = MUTED;
+  char line[72];
+
+  // Compact memory cards with simple vector icons and live capacity readings.
+  auto memoryRow = [&](int y, const char *label, const char *value, uint8_t iconType) {
+    lcd.fillRoundRect(10, y, 220, 34, 5, card);
+    lcd.drawRoundRect(10, y, 220, 34, 5, BORDER);
+    if (iconType == 0) {
+      lcd.drawRoundRect(17, y + 10, 18, 14, 2, accent);
+      lcd.drawRect(21, y + 13, 10, 8, accent);
+      for (int p=0;p<4;p++) { lcd.drawLine(19+p*4,y+7,19+p*4,y+10,accent); lcd.drawLine(19+p*4,y+24,19+p*4,y+27,accent); }
+    } else if (iconType == 1) {
+      lcd.drawRoundRect(17, y + 9, 18, 16, 2, accent);
+      lcd.drawLine(21,y+13,31,y+13,accent); lcd.drawLine(21,y+17,31,y+17,accent); lcd.drawLine(21,y+21,27,y+21,accent);
+    } else if (iconType == 2) {
+      lcd.drawCircle(26, y + 17, 9, accent); lcd.drawLine(26,y+17,26,y+11,accent); lcd.drawLine(26,y+17,31,y+19,accent);
+    } else if (iconType == 3) {
+      lcd.drawRoundRect(17, y + 9, 18, 16, 2, accent);
+      lcd.drawLine(20,y+13,32,y+13,accent); lcd.drawLine(20,y+17,32,y+17,accent); lcd.drawLine(20,y+21,32,y+21,accent);
+    } else {
+      lcd.drawRoundRect(17, y + 9, 18, 16, 2, accent);
+      lcd.fillCircle(21,y+17,1,accent); lcd.fillCircle(26,y+17,1,accent); lcd.fillCircle(31,y+17,1,accent);
+    }
+    lcd.setTextDatum(middle_left);
+    lcd.setTextColor(WHITE, card);
+    lcd.setTextSize(1);
+    lcd.drawString(label, 43, y + 11);
+    lcd.setTextColor(dim, card);
+    lcd.drawString(value, 43, y + 24);
+  };
+
+  // ROM is fixed boot code, not an allocatable memory pool.
+  memoryRow(43, "ROM", "Fixed boot ROM (not allocatable)", 0);
+
+  const uint32_t sramTotal = heap_caps_get_total_size(MALLOC_CAP_INTERNAL);
+  const uint32_t sramFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  snprintf(line, sizeof(line), "Free %lu KB  /  Total %lu KB",
+           (unsigned long)(sramFree/1024), (unsigned long)(sramTotal/1024));
+  memoryRow(80, "SRAM - internal", line, 1);
+
+#ifdef MALLOC_CAP_RTCRAM
+  const uint32_t rtcTotal = heap_caps_get_total_size(MALLOC_CAP_RTCRAM);
+  const uint32_t rtcFree = heap_caps_get_free_size(MALLOC_CAP_RTCRAM);
+  snprintf(line, sizeof(line), "Free %lu KB  /  Total %lu KB",
+           (unsigned long)(rtcFree/1024), (unsigned long)(rtcTotal/1024));
+  if (rtcTotal == 0) snprintf(line, sizeof(line), "Not exposed by this core");
+#else
+  snprintf(line, sizeof(line), "Not exposed by this core");
+#endif
+  memoryRow(117, "RTC SRAM", line, 2);
+
+  const uint32_t psramTotal = ESP.getPsramSize();
+  const uint32_t psramFree = ESP.getFreePsram();
+  if (psramTotal > 0) {
+    snprintf(line, sizeof(line), "Free %lu KB  /  Total %lu KB",
+             (unsigned long)(psramFree/1024), (unsigned long)(psramTotal/1024));
+  } else {
+    snprintf(line, sizeof(line), "Not detected / disabled");
+  }
+  memoryRow(154, "OPI PSRAM", line, 3);
+
+  const uint32_t flashTotal = ESP.getFlashChipSize();
+  const uint32_t otaFree = ESP.getFreeSketchSpace();
+  snprintf(line, sizeof(line), "Chip %lu MB  |  OTA free %lu KB",
+           (unsigned long)(flashTotal/1048576), (unsigned long)(otaFree/1024));
+  memoryRow(191, "External SPI Flash", line, 4);
+
+  bool credentialsOk = vaultStorageReady && loadVaultAccounts();
+  lcd.fillRoundRect(10, 231, 220, 38, 6, card);
+  lcd.drawRoundRect(10, 231, 220, 38, 6, BORDER);
+  lcd.drawCircle(27, 250, 6, accent);
+  lcd.drawCircle(27, 250, 2, accent);
+  lcd.drawLine(33,250,43,250,accent);
+  lcd.drawLine(39,250,39,254,accent);
+  lcd.drawLine(42,250,42,253,accent);
+  lcd.setTextDatum(middle_left);
+  lcd.setTextColor(WHITE, card);
+  lcd.setTextSize(1);
+  lcd.drawString("STORED CREDENTIALS", 51, 244);
+  lcd.setTextColor(credentialsOk ? accent : RED, card);
+  lcd.setTextSize(2);
+  snprintf(line, sizeof(line), "%u", credentialsOk ? vaultAccountCount : 0);
+  lcd.drawString(credentialsOk ? line : "--", 51, 258);
+
   drawButton(20,275,200,34,"BACK",PANEL);
 }
 void handleSettingsTouch(uint16_t x, uint16_t y) {
