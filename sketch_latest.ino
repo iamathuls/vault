@@ -1517,7 +1517,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
     }
   }
 
-  if (y >= 140 && y <= 176) {
+  if (x >= 24 && x <= 216 && y >= 140 && y <= 176) {
     quickDrawerOpen = false;
     quickSliderDragging = false;
     enterVaultDeepSleep();
