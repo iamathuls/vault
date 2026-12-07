@@ -991,7 +991,7 @@ void drawBatteryIndicator() {
   } else {
     barColour = lcd.color565(255, 145, 35); // Orange: 20-70%
   }
-  lcd.fillRoundRect(24, 164, 192, 4, 2, barColour);
+  lcd.fillRoundRect(24, 190, 192, 4, 2, barColour);
 }
 
 void drawHeaderClock() {
@@ -1455,14 +1455,15 @@ void setScreenBrightness(uint8_t brightness) {
 
 void drawQuickSettingsDrawer() {
   // Draw over the home screen without changing the current screen.
-  lcd.fillRoundRect(6, 7, 228, 178, 10, PANEL);
-  lcd.drawRoundRect(6, 7, 228, 178, 10, BORDER);
+  lcd.fillRoundRect(6, 7, 228, 204, 10, PANEL);
+  lcd.drawRoundRect(6, 7, 228, 204, 10, BORDER);
   lcd.fillRoundRect(105, 13, 30, 3, 2, MUTED);
 
   const uint16_t onFill = lcd.color565(0, 105, 85);
   const uint16_t offFill = lcd.color565(48, 61, 78);
+  // Keep each indicator independent: BT follows BLE HID, Wi-Fi follows AOA only.
   const uint16_t btFill = bleKeyboardStarted ? onFill : offFill;
-  const uint16_t wifiFill = (WiFi.getMode() != WIFI_OFF) ? onFill : offFill;
+  const uint16_t wifiFill = aoaActive ? onFill : offFill;
 
   lcd.fillRoundRect(16, 31, 96, 49, 7, btFill);
   lcd.drawRoundRect(16, 31, 96, 49, 7, BORDER);
@@ -1470,16 +1471,10 @@ void drawQuickSettingsDrawer() {
   lcd.setTextColor(WHITE, btFill);
   lcd.setTextSize(2);
   lcd.drawString("BT", 64, 48);
-  lcd.setTextSize(1);
-  lcd.drawString(bleKeyboardStarted ? "ON" : "OFF", 64, 67);
-
   lcd.fillRoundRect(128, 31, 96, 49, 7, wifiFill);
   lcd.drawRoundRect(128, 31, 96, 49, 7, BORDER);
   lcd.setTextSize(2);
   lcd.drawString("Wi-Fi", 176, 48);
-  lcd.setTextSize(1);
-  lcd.drawString(WiFi.getMode() != WIFI_OFF ? "ON" : "OFF", 176, 67);
-
   lcd.setTextColor(WHITE, PANEL);
   lcd.setTextSize(1);
   lcd.drawString("SCREEN BRIGHTNESS", 120, 96);
@@ -1488,10 +1483,8 @@ void drawQuickSettingsDrawer() {
   lcd.fillRoundRect(24, 116, knobX - 24, 9, 4, CYAN);
   lcd.fillCircle(knobX, 120, 7, WHITE);
   lcd.drawCircle(knobX, 120, 7, CYAN);
-  char pct[8];
-  snprintf(pct, sizeof(pct), "%u%%", (unsigned)(screenBrightness * 100U / 255U));
-  lcd.setTextColor(MUTED, PANEL);
-  lcd.drawString(pct, 120, 145);
+  // Power button sits between the brightness slider and battery indicator.
+  drawButton(24, 143, 192, 30, "POWER OFF", lcd.color565(120, 35, 40), WHITE);
   drawBatteryIndicator();
 }
 
@@ -1511,17 +1504,24 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
       return;
     }
     if (x >= 128 && x <= 224) {
-      if (WiFi.getMode() != WIFI_OFF) {
-        if (aoaActive) stopAOA();
-        else WiFi.mode(WIFI_OFF);
-        setStatus("Wi-Fi turned off", 1800);
+      if (aoaActive) {
+        stopAOA();
+        currentScreen = HOME_SCREEN;
+        quickDrawerOpen = true;
+        drawQuickSettingsDrawer();
       } else {
-        WiFi.mode(WIFI_STA);
-        setStatus("Wi-Fi radio enabled", 1800);
+        quickDrawerOpen = false;
+        startAOA(); // Starts the hotspot and opens the QR/PIN screen.
       }
-      drawQuickSettingsDrawer();
       return;
     }
+  }
+
+  if (y >= 140 && y <= 176) {
+    quickDrawerOpen = false;
+    quickSliderDragging = false;
+    enterVaultDeepSleep();
+    return;
   }
 
   if (y >= 108 && y <= 134) {
@@ -1532,7 +1532,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
     return;
   }
 
-  if (y > 182 || y < 25) {
+  if (y > 212 || y < 25) {
     quickDrawerOpen = false;
     quickSliderDragging = false;
     drawHomeScreen();
