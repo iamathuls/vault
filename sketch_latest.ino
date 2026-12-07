@@ -298,6 +298,7 @@ void drawPINScreen();
 void drawHomeScreen();
 void drawQuickSettingsDrawer();
 void handleQuickSettingsTouch(uint16_t x, uint16_t y);
+void setScreenBrightness(uint8_t brightness);
 void drawSettingsScreen();
 void drawChangePINScreen();
 void drawSystemInfoScreen();
@@ -1444,6 +1445,14 @@ void drawHomeTile(int x, int y, const char *label, uint8_t iconType) {
 }
 
 
+void setScreenBrightness(uint8_t brightness) {
+  // GPIO45 is wired directly to the TFT backlight control on this board.
+  // LovyanGFX setBrightness() has no configured backlight pin here, so use
+  // ESP32 LEDC PWM through Arduino's analogWrite() instead.
+  screenBrightness = brightness;
+  analogWrite(TFT_BL, screenBrightness);
+}
+
 void drawQuickSettingsDrawer() {
   // Draw over the home screen without changing the current screen.
   lcd.fillRoundRect(6, 7, 228, 160, 10, PANEL);
@@ -1517,8 +1526,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
   if (y >= 108 && y <= 134) {
     quickSliderDragging = true;
     int clampedX = constrain((int)x, 28, 212);
-    screenBrightness = (uint8_t)map(clampedX, 28, 212, 0, 255);
-    lcd.setBrightness(screenBrightness);
+    setScreenBrightness((uint8_t)map(clampedX, 28, 212, 0, 255));
     drawQuickSettingsDrawer();
     return;
   }
@@ -2462,8 +2470,8 @@ void setup() {
   BORDER = lcd.color565(75, 100, 125);
 
   pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, HIGH);
   screenBrightness = 255;
+  analogWrite(TFT_BL, screenBrightness);
 
   pinMode(TOUCH_RST, OUTPUT);
   digitalWrite(TOUCH_RST, LOW);
@@ -2479,7 +2487,7 @@ void setup() {
   lcd.init();
   lcd.setRotation(0);
   lcd.setColorDepth(16);
-  lcd.setBrightness(screenBrightness);
+  // Backlight brightness is controlled separately with PWM on GPIO45.
 
   // Credential-management routes are protected by master-PIN authorization.
   aoaServer.on("/", HTTP_GET, handleAOARoot);
@@ -2581,8 +2589,7 @@ void loop() {
   // While the drawer is open, keep the brightness slider responsive during a drag.
   if (touching && quickDrawerOpen && quickSliderDragging) {
     int clampedX = constrain((int)x, 28, 212);
-    screenBrightness = (uint8_t)map(clampedX, 28, 212, 0, 255);
-    lcd.setBrightness(screenBrightness);
+    setScreenBrightness((uint8_t)map(clampedX, 28, 212, 0, 255));
     drawQuickSettingsDrawer();
   }
 
