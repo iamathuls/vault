@@ -95,6 +95,25 @@ void updateBatteryReading() {
 HijelHID_BLEKeyboard bleKeyboard;
 bool bleKeyboardStarted = false;
 
+// Clear all ESP32-side BLE bonds on every Bluetooth start so a previously
+// paired host cannot automatically reclaim the HID connection.
+void startBluetoothFreshPairing() {
+  if (!NimBLEDevice::isInitialized()) {
+    // First start builds the HID services and initialises the NimBLE stack.
+    // Stop its initial advertising immediately before clearing persisted bonds.
+    bleKeyboard.begin();
+    if (!NimBLEDevice::isInitialized()) {
+      Serial.println("[BLE] ERROR: NimBLE initialisation failed.");
+      return;
+    }
+    bleKeyboard.end();
+  }
+
+  bleKeyboard.clearBonds();
+  Serial.println("[BLE] All stored pairing bonds cleared; fresh pairing enabled.");
+  bleKeyboard.begin();
+}
+
 static const char *DEFAULT_DEV_PIN = "1234";
 String vaultPIN = DEFAULT_DEV_PIN;
 bool vaultConfigReady = false;
@@ -1523,7 +1542,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
         bleKeyboardStarted = false;
         setStatus("Bluetooth turned off", 1800);
       } else {
-        bleKeyboard.begin();
+        startBluetoothFreshPairing();
         bleKeyboardStarted = true;
         setStatus("Bluetooth on - pair your phone", 2200);
       }
@@ -1856,7 +1875,7 @@ void handleSettingsTouch(uint16_t x, uint16_t y) {
       setStatus("Bluetooth turned off", 2000);
       Serial.println("BLE HID stopped from Settings.");
     } else {
-      bleKeyboard.begin(); bleKeyboardStarted = true;
+      startBluetoothFreshPairing(); bleKeyboardStarted = true;
       setStatus("Bluetooth on - pair your phone", 2200);
       Serial.println("BLE HID started from Settings.");
     }
@@ -2230,7 +2249,7 @@ void handleGenerateTouch(uint16_t x,uint16_t y) {
   }
   if(y>=193&&y<=248){
     if(x>=12&&x<=78){
-      if(!bleKeyboardStarted){bleKeyboard.begin();bleKeyboardStarted=true;Serial.println("BLE HID keyboard started from Generate Password screen.");setStatus("Bluetooth on - pair your phone",2400);}
+      if(!bleKeyboardStarted){startBluetoothFreshPairing();bleKeyboardStarted=true;Serial.println("BLE HID keyboard started from Generate Password screen.");setStatus("Bluetooth on - pair your phone",2400);}
       else if(bleKeyboard.isConnected())setStatus("Bluetooth connected",1800);
       else setStatus("Bluetooth on - pair your phone",2200);
       lastActivity=millis();drawGenerateScreen();return;
@@ -2628,7 +2647,7 @@ void handleAccountDetailTouch(uint16_t x, uint16_t y) {
       drawDeleteConfirmScreen(); return;
     }
     if (!bleKeyboardStarted) {
-      bleKeyboard.begin(); bleKeyboardStarted = true;
+      startBluetoothFreshPairing(); bleKeyboardStarted = true;
       Serial.println("BLE HID keyboard started from Account Details.");
       setStatus("Bluetooth on - pair your phone", 2800);
     } else if (bleKeyboard.isConnected()) setStatus("Bluetooth connected", 1800);
