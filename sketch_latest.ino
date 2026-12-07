@@ -2549,8 +2549,8 @@ void loop() {
 
   updateBatteryReading();
 
-  // Update only the battery indicator, not the entire page
-  drawBatteryIndicator();
+  // Refresh the battery strip only while Quick Settings is visible.
+  if (quickDrawerOpen) drawQuickSettingsDrawer();
   }
 
   processSerialEntry();
