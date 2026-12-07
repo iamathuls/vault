@@ -283,7 +283,9 @@ bool touchDown = false;
 bool quickDrawerOpen = false;
 bool quickSwipeTracking = false;
 bool quickSliderDragging = false;
+uint16_t quickSwipeStartX = 0;
 uint16_t quickSwipeStartY = 0;
+bool quickSwipeTapPending = false;
 uint8_t screenBrightness = 255;
 
 
@@ -978,7 +980,7 @@ void drawButton(
 }
 
 void drawBatteryIndicator() {
-  // A slim full-width battery status strip at the very top of the display.
+  // Battery status strip inside Quick Settings, below the brightness control.
   uint16_t barColour;
   if (batteryPercentage < 20) {
     barColour = RED;
@@ -989,7 +991,7 @@ void drawBatteryIndicator() {
   } else {
     barColour = lcd.color565(255, 145, 35); // Orange: 20-70%
   }
-  lcd.fillRect(0, 0, 240, 4, barColour);
+  lcd.fillRoundRect(24, 164, 192, 4, 2, barColour);
 }
 
 void drawHeaderClock() {
@@ -1025,11 +1027,9 @@ void drawHeaderClock() {
   lcd.drawFastHLine(12, 41, 216, BORDER);
 }*/
 void drawHeader(const char *title) {
-  // Keep the top area clean: no page title, clock, or percentage text.
-  // The only header element is the 4-pixel battery-colour strip.
+  // Keep the screen header clean; battery status is shown in Quick Settings.
   (void)title;
   lcd.fillScreen(BG);
-  drawBatteryIndicator();
 }
 
 void drawPINStatus() {
@@ -1455,8 +1455,8 @@ void setScreenBrightness(uint8_t brightness) {
 
 void drawQuickSettingsDrawer() {
   // Draw over the home screen without changing the current screen.
-  lcd.fillRoundRect(6, 7, 228, 160, 10, PANEL);
-  lcd.drawRoundRect(6, 7, 228, 160, 10, BORDER);
+  lcd.fillRoundRect(6, 7, 228, 178, 10, PANEL);
+  lcd.drawRoundRect(6, 7, 228, 178, 10, BORDER);
   lcd.fillRoundRect(105, 13, 30, 3, 2, MUTED);
 
   const uint16_t onFill = lcd.color565(0, 105, 85);
@@ -1492,6 +1492,7 @@ void drawQuickSettingsDrawer() {
   snprintf(pct, sizeof(pct), "%u%%", (unsigned)(screenBrightness * 100U / 255U));
   lcd.setTextColor(MUTED, PANEL);
   lcd.drawString(pct, 120, 145);
+  drawBatteryIndicator();
 }
 
 void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
@@ -1531,7 +1532,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
     return;
   }
 
-  if (y > 150 || y < 25) {
+  if (y > 182 || y < 25) {
     quickDrawerOpen = false;
     quickSliderDragging = false;
     drawHomeScreen();
@@ -2573,16 +2574,20 @@ void loop() {
   uint16_t x, y;
   bool touching = readTouch(x, y);
 
-  // Track a downward swipe beginning anywhere in the upper half of the home screen.
-  // On the 240x320 display, y <= 160 is the swipe-start zone.
+  // Treat touches in the upper half as possible pull-down gestures, but do not
+  // consume ordinary taps. A tap is delivered to the home tiles on release;
+  // only a downward movement of 38 px opens Quick Settings.
   if (touching && !touchDown && currentScreen == HOME_SCREEN && y <= 160) {
     quickSwipeTracking = true;
+    quickSwipeTapPending = true;
+    quickSwipeStartX = x;
     quickSwipeStartY = y;
   }
   if (touching && quickSwipeTracking && currentScreen == HOME_SCREEN &&
       !quickDrawerOpen && y >= quickSwipeStartY + 38) {
     quickDrawerOpen = true;
     quickSwipeTracking = false;
+    quickSwipeTapPending = false;
     quickSliderDragging = false;
     drawQuickSettingsDrawer();
   }
@@ -2602,7 +2607,7 @@ void loop() {
     if (currentScreen == HOME_SCREEN && quickDrawerOpen) {
       handleQuickSettingsTouch(x, y);
     } else if (currentScreen == HOME_SCREEN && quickSwipeTracking) {
-      // The initiating pull-down gesture is reserved for opening the drawer.
+      // Wait until release to distinguish a tile tap from a pull-down gesture.
     } else if (currentScreen == PIN_SCREEN) {
       handlePINTouch(x, y);
     } else if (currentScreen == MY_ACCOUNTS_SCREEN) {
@@ -2632,6 +2637,10 @@ void loop() {
     }
   } else if (!touching) {
     touchDown = false;
+    if (quickSwipeTapPending && currentScreen == HOME_SCREEN && !quickDrawerOpen) {
+      handleHomeTouch(quickSwipeStartX, quickSwipeStartY);
+    }
+    quickSwipeTapPending = false;
     quickSwipeTracking = false;
     quickSliderDragging = false;
   }
