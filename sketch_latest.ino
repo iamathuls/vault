@@ -2063,7 +2063,15 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
     case 2: // back
       lcd.drawLine(cx+11,cy,cx-10,cy,ink); lcd.drawLine(cx-10,cy,cx-1,cy-9,ink);
       lcd.drawLine(cx-10,cy,cx-1,cy+9,ink); break;
-    case 3: // Send password over Bluetooth
+    case 3: { // Paste / send password
+      // Clipboard with a raised clip and text lines: distinct from Bluetooth ON.
+      lcd.drawRoundRect(cx-10,cy-10,20,24,3,ink);
+      lcd.drawRoundRect(cx-5,cy-14,10,7,2,ink);
+      lcd.drawLine(cx-5,cy-2,cx+5,cy-2,ink);
+      lcd.drawLine(cx-5,cy+3,cx+5,cy+3,ink);
+      lcd.drawLine(cx-5,cy+8,cx+2,cy+8,ink);
+      break;
+    }
     case 7: // Bluetooth power/status
       drawBluetoothGlyph(cx, cy, ink, true);
       break;
