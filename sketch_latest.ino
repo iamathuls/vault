@@ -1685,8 +1685,18 @@ void drawSettingsScreen() {
 }
 void drawChangePINScreen() {
   drawHeader("CHANGE PIN");
-  lcd.setTextDatum(middle_center); lcd.setTextColor(WHITE, BG); lcd.setTextSize(1);
-  lcd.drawString(pinChangeStep == 0 ? "Enter current PIN" : (pinChangeStep == 1 ? "Enter new 4-digit PIN" : "Confirm new PIN"), 120, 64);
+  lcd.setTextDatum(middle_center);
+  lcd.setTextColor(WHITE, BG);
+  lcd.setTextSize(2);
+  if (pinChangeStep == 0) {
+    lcd.drawString("ENTER CURRENT PIN", 120, 57);
+  } else if (pinChangeStep == 1) {
+    lcd.drawString("ENTER NEW 4-DIGIT", 120, 48);
+    lcd.drawString("PIN", 120, 68);
+  } else {
+    lcd.drawString("CONFIRM NEW PIN", 120, 57);
+  }
+
   String entered = pinChangeStep == 0 ? pinOldInput : (pinChangeStep == 1 ? pinNewInput : pinConfirmInput);
   String masked = "";
   for (size_t i = 0; i < 4; ++i) {
@@ -1696,18 +1706,38 @@ void drawChangePINScreen() {
   if (entered.length() && pinPreviewUntil != 0 && (int32_t)(pinPreviewUntil - millis()) > 0) {
     masked.setCharAt(entered.length() - 1, entered[entered.length() - 1]);
   }
-  // Dedicated PIN input field, visually separated from the keypad.
-  lcd.fillRoundRect(20, 78, 200, 30, 5, lcd.color565(18, 28, 42));
-  lcd.drawRoundRect(20, 78, 200, 30, 5, CYAN);
+
+  const uint16_t inputFill = lcd.color565(18, 28, 42);
+  lcd.fillRoundRect(20, 82, 200, 30, 5, inputFill);
+  lcd.drawRoundRect(20, 82, 200, 30, 5, CYAN);
   lcd.setTextDatum(middle_center);
-  lcd.setTextColor(WHITE, lcd.color565(18, 28, 42));
+  lcd.setTextColor(WHITE, inputFill);
   lcd.setTextSize(2);
-  lcd.drawString(masked, 120, 93);
+  lcd.drawString(masked, 120, 97);
+
   const char *keys[4][3]={{"1","2","3"},{"4","5","6"},{"7","8","9"},{"C","0","<"}};
   int xs[3]={20,92,164}, ys[4]={119,154,189,224};
   for(int r=0;r<4;r++) for(int c=0;c<3;c++) drawButton(xs[c],ys[r],56,29,keys[r][c],PANEL,WHITE);
-  drawButton(20,265,200,36,"NEXT / SAVE",lcd.color565(0,105,125),WHITE);
-  if(settingsMessage.length()){lcd.setTextDatum(middle_center);lcd.setTextSize(1);lcd.setTextColor(RED,BG);lcd.drawString(settingsMessage,120,112);}
+
+  // Large icon-only actions: cancel on the left, continue/save on the right.
+  const uint16_t cancelFill = lcd.color565(105, 35, 45);
+  const uint16_t nextFill = lcd.color565(0, 105, 125);
+  lcd.fillRoundRect(20, 265, 92, 36, 7, cancelFill);
+  lcd.drawRoundRect(20, 265, 92, 36, 7, BORDER);
+  lcd.drawLine(56, 275, 76, 291, WHITE);
+  lcd.drawLine(76, 275, 56, 291, WHITE);
+
+  lcd.fillRoundRect(128, 265, 92, 36, 7, nextFill);
+  lcd.drawRoundRect(128, 265, 92, 36, 7, BORDER);
+  lcd.drawLine(150, 283, 177, 283, WHITE);
+  lcd.fillTriangle(177, 275, 190, 283, 177, 291, WHITE);
+
+  if(settingsMessage.length()) {
+    lcd.setTextDatum(middle_center);
+    lcd.setTextSize(1);
+    lcd.setTextColor(RED, BG);
+    lcd.drawString(settingsMessage, 120, 114);
+  }
 }
 void drawSystemInfoScreen() {
   drawHeader("SYSTEM DETAILS");
@@ -1769,6 +1799,16 @@ void handleSettingsTouch(uint16_t x, uint16_t y) {
   }
 }
 void handleChangePINTouch(uint16_t x,uint16_t y) {
+  // Cancel (X) returns to Settings without changing the stored PIN.
+  if (y >= 265 && y <= 301 && x >= 20 && x <= 112) {
+    pinOldInput = ""; pinNewInput = ""; pinConfirmInput = "";
+    pinChangeStep = 0; pinPreviewUntil = 0; settingsMessage = "";
+    currentScreen = SETTINGS_SCREEN;
+    lastActivity = millis();
+    drawSettingsScreen();
+    return;
+  }
+
   String *v=pinChangeStep==0?&pinOldInput:(pinChangeStep==1?&pinNewInput:&pinConfirmInput);
   int col=x<76?0:(x<148?1:(x<=220?2:-1));
   int row=y<149?0:(y<184?1:(y<219?2:(y<254?3:-1)));
@@ -1779,9 +1819,12 @@ void handleChangePINTouch(uint16_t x,uint16_t y) {
     else if(col==1&&v->length()<4){*v+='0';digitAdded=true;}
     else if(col==2&&v->length()){v->remove(v->length()-1);pinPreviewUntil=0;}
     if(digitAdded)pinPreviewUntil=millis()+PIN_PREVIEW_MS;
+    settingsMessage = "";
     drawChangePINScreen();return;
   }
-  if(y>=265&&y<=301){
+
+  // Continue (▶) validates the current step or saves the confirmed PIN.
+  if(y>=265&&y<=301&&x>=128&&x<=220){
     pinPreviewUntil=0;
     if(v->length()!=4)settingsMessage="Enter exactly 4 digits";
     else if(pinChangeStep==0){if(!verifyVaultPIN(pinOldInput))settingsMessage="Current PIN is incorrect";else{pinChangeStep=1;settingsMessage="";}}
