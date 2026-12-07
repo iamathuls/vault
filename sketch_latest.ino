@@ -2025,33 +2025,28 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
     case 2: // back
       lcd.drawLine(cx+11,cy,cx-10,cy,ink); lcd.drawLine(cx-10,cy,cx-1,cy-9,ink);
       lcd.drawLine(cx-10,cy,cx-1,cy+9,ink); break;
-    case 3: // Send over Bluetooth: clean, balanced Bluetooth rune
-    case 7: { // Bluetooth power/status
-      // Strong central stem and symmetric upper/lower diamonds.
-      lcd.drawLine(cx,cy-15,cx,cy+15,ink);
-      lcd.drawLine(cx,cy-15,cx+11,cy-5,ink);
-      lcd.drawLine(cx+11,cy-5,cx,cy+5,ink);
-      lcd.drawLine(cx,cy+5,cx+11,cy+15,ink);
-      lcd.drawLine(cx+11,cy+15,cx,cy+25,ink);
-      lcd.drawLine(cx,cy-15,cx+11,cy-5,ink);
-      lcd.drawLine(cx-11,cy-5,cx+11,cy+15,ink);
-      lcd.drawLine(cx-11,cy+15,cx+11,cy-5,ink);
-      lcd.drawLine(cx-11,cy-5,cx,cy-15,ink);
-      lcd.drawLine(cx-11,cy+15,cx,cy+5,ink);
-      // Slightly heavier silhouette for visibility on the small display.
-      lcd.drawLine(cx+1,cy-14,cx+1,cy+14,ink);
+    case 3: // Send over Bluetooth: standard Bluetooth rune
+    case 7: { // Bluetooth power/status: same symbol for consistency
+      // Central vertical stem.
+      lcd.drawLine(cx,cy-14,cx,cy+14,ink);
+      // Upper and lower right-facing points.
+      lcd.drawLine(cx,cy-14,cx+10,cy-5,ink);
+      lcd.drawLine(cx+10,cy-5,cx,cy+4,ink);
+      lcd.drawLine(cx,cy+4,cx+10,cy+14,ink);
+      lcd.drawLine(cx+10,cy+14,cx,cy+5,ink);
+      // Cross strokes form the recognizable Bluetooth 'B' silhouette.
+      lcd.drawLine(cx-10,cy-8,cx+10,cy+8,ink);
+      lcd.drawLine(cx-10,cy+8,cx+10,cy-8,ink);
       break;
     }
     case 4: // save
       lcd.drawRoundRect(cx-12,cy-12,24,24,2,ink); lcd.drawRect(cx-7,cy-12,14,8,ink);
       lcd.drawRect(cx-7,cy+2,14,10,ink); break;
-    case 5: { // Regenerate: circular refresh arrow with clear arrowhead
-      lcd.drawArc(cx,cy,11,11,35,315,ink);
-      lcd.drawLine(cx+8,cy-8,cx+1,cy-8,ink);
-      lcd.drawLine(cx+8,cy-8,cx+8,cy-1,ink);
-      // Small counter-tail gives the refresh symbol a balanced, intentional shape.
-      lcd.drawLine(cx-8,cy+8,cx-1,cy+8,ink);
-      lcd.drawLine(cx-8,cy+8,cx-8,cy+1,ink);
+    case 5: { // Regenerate: circular arrow with a single clear arrowhead
+      // Leave a small opening at the upper-right for the arrowhead.
+      lcd.drawArc(cx,cy,11,11,48,320,ink);
+      lcd.drawLine(cx+7,cy-8,cx+13,cy-8,ink);
+      lcd.drawLine(cx+7,cy-8,cx+10,cy-2,ink);
       break;
     }
     case 6: // cancel / off
