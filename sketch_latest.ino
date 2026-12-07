@@ -1190,7 +1190,7 @@ String aoaPage(const String &body,const String &title) {
   String h;h.reserve(body.length()+900);
   h+=F("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta http-equiv='Cache-Control' content='no-store'><title>");
   h+=aoaHtmlEscape(title);
-  h+=F("</title><style>body{font-family:Arial;background:#0f1623;color:#f5f8ff;margin:0;padding:18px}main{max-width:520px;margin:auto;background:#233042;padding:18px;border-radius:14px}h2,h3{color:#46dcf0}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:7px;border:1px solid #789;background:#101a28;color:white;font-size:16px}button,.btn{display:inline-block;box-sizing:border-box;margin-top:12px;padding:11px;border:0;border-radius:8px;background:#087e91;color:white;font-weight:bold;text-decoration:none;text-align:center}.wide{width:100%}.danger{background:#9b3038}.secondary{background:#45566c}.item{background:#172333;border:1px solid #40536b;border-radius:9px;padding:12px;margin:10px 0;overflow-wrap:anywhere}.note{font-size:13px;color:#b0bed0;line-height:1.45}.ok{color:#5ae696}.err{color:#ff777d}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions>*{flex:1;min-width:70px}.value{overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body><main><h2>ES3C28P Vault</h2>");
+  h+=F("</title><style>body{font-family:Arial;background:#0f1623;color:#f5f8ff;margin:0;padding:18px}main{max-width:520px;margin:auto;background:#233042;padding:18px;border-radius:14px}h2,h3{color:#46dcf0}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:7px;border:1px solid #789;background:#101a28;color:white;font-size:16px}button,.btn{display:inline-block;box-sizing:border-box;margin-top:12px;padding:11px;border:0;border-radius:8px;background:#087e91;color:white;font-weight:bold;text-decoration:none;text-align:center}.wide{width:100%}.danger{background:#9b3038}.secondary{background:#45566c}.item{background:#172333;border:1px solid #40536b;border-radius:9px;padding:12px;margin:10px 0;overflow-wrap:anywhere}.note{font-size:13px;color:#b0bed0;line-height:1.45}.ok{color:#5ae696}.err{color:#ff777d}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions>*{flex:1;min-width:70px}.value{overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body><main><h2>Athul'S Vault</h2>");
   h+=body;h+=F("</main><script>setInterval(()=>fetch('/ping',{cache:'no-store'}).catch(()=>{}),20000);</script></body></html>");return h;
 }
 bool aoaClientAuthenticated(){
@@ -1215,7 +1215,7 @@ void handleAOARoot(){
     if(aoaAccessLevel==2)b+=F("<a class='btn wide' href='/manage'>Manage saved credentials</a><a class='btn secondary wide' href='/clock'>Sync device clock</a><p class='note'>Master PIN allows viewing, adding, editing and deleting credentials.</p>");
     else b+=F("<p class='note'>Temporary PIN allows adding only. Existing credentials cannot be viewed, modified or deleted.</p>");
   }else{
-    b=F("<p class='note'>Use the temporary PIN shown on the device for add-only access, or the device master PIN for full management.</p><form method='POST' action='/login'><label>Access PIN</label><input name='pin' type='password' inputmode='numeric' maxlength='12' required><button class='wide'>Sign in</button></form><p class='note'>Temporary PIN: add only. Master PIN: full access.</p>");
+    b=F("<p class='note'>Access PIN is shown on the device.</p><form method='POST' action='/login'><label>Access PIN</label><input name='pin' type='password' inputmode='numeric' maxlength='12' required><button class='wide'>Sign in</button></form><p class='note'>Temporary PIN: add only.</p>");
   }
   aoaServer.sendHeader("Cache-Control","no-store, no-cache, must-revalidate");aoaServer.send(200,"text/html",aoaPage(b,"Vault sign in"));
 }
@@ -2116,9 +2116,21 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
       if(type==17) lcd.drawLine(cx-13,cy+12,cx+13,cy-12,ink);
       break;
     }
-    case 18: // edit pencil
-      lcd.drawLine(cx-9,cy+9,cx+8,cy-8,ink); lcd.drawLine(cx-12,cy+12,cx-9,cy+9,ink);
-      lcd.drawLine(cx-12,cy+12,cx-7,cy+11,ink); lcd.drawLine(cx+5,cy-11,cx+10,cy-6,ink); break;
+    case 18: { // edit pencil
+      // Main pencil barrel (two parallel diagonal strokes ~2px apart)
+      lcd.drawLine(cx - 8, cy + 6, cx + 6, cy - 8, ink);
+      lcd.drawLine(cx - 6, cy + 8, cx + 8, cy - 6, ink);
+
+      // Pointed pencil tip at bottom-left
+      lcd.drawLine(cx - 8, cy + 6, cx - 12, cy + 12, ink);
+      lcd.drawLine(cx - 6, cy + 8, cx - 12, cy + 12, ink);
+
+      // Top eraser / ferrule cap at top-right
+      lcd.drawLine(cx + 6, cy - 8, cx + 4, cy - 10, ink);
+      lcd.drawLine(cx + 8, cy - 6, cx + 10, cy - 4, ink);
+      lcd.drawLine(cx + 4, cy - 10, cx + 10, cy - 4, ink);
+      break;
+    }
     case 19: // delete bin
       lcd.drawRect(cx-8,cy-7,16,18,ink); lcd.drawLine(cx-11,cy-10,cx+11,cy-10,ink);
       lcd.drawLine(cx-4,cy-13,cx+4,cy-13,ink); lcd.drawLine(cx-3,cy-3,cx-3,cy+7,ink);
