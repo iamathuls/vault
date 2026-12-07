@@ -1474,7 +1474,9 @@ void drawQuickSettingsDrawer() {
   lcd.drawRoundRect(btX, tileY, tileW, tileH, 7, BORDER);
   lcd.fillRoundRect(wifiX, tileY, tileW, tileH, 7, wifiFill);
   lcd.drawRoundRect(wifiX, tileY, tileW, tileH, 7, BORDER);
-  const uint16_t powerFill = lcd.color565(120, 35, 40);
+  const uint16_t powerFill = powerOffConfirm
+    ? lcd.color565(150, 35, 42)
+    : offFill;
   lcd.fillRoundRect(powerX, tileY, tileW, tileH, 7, powerFill);
   lcd.drawRoundRect(powerX, tileY, tileW, tileH, 7, BORDER);
 
@@ -1493,10 +1495,11 @@ void drawQuickSettingsDrawer() {
   lcd.drawArc(wx, wy, 5, 5, 225, 315, WHITE);
   lcd.fillCircle(wx, wy, 2, WHITE);
 
-  // Power symbol.
+  // Power symbol: complete circular outline with a clean top opening.
   const int px = powerX + tileW / 2, py = tileY + tileH / 2 + 2;
-  lcd.drawArc(px, py, 13, 13, 40, 320, WHITE);
-  lcd.drawFastVLine(px, py - 17, 17, WHITE);
+  lcd.drawCircle(px, py, 12, WHITE);
+  lcd.fillRect(px - 4, py - 15, 9, 7, powerFill);
+  lcd.drawFastVLine(px, py - 16, 16, WHITE);
 
   lcd.setTextDatum(middle_center);
   lcd.setTextColor(WHITE, PANEL);
@@ -1541,9 +1544,16 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
   }
 
   if (x >= 156 && x <= 220 && y >= 25 && y <= 67) {
-    quickDrawerOpen = false;
-    quickSliderDragging = false;
-    enterVaultDeepSleep();
+    if (!powerOffConfirm) {
+      // First tap arms shutdown and highlights the power tile red.
+      powerOffConfirm = true;
+      drawQuickSettingsDrawer();
+    } else {
+      // Second tap confirms and enters deep sleep.
+      quickDrawerOpen = false;
+      quickSliderDragging = false;
+      enterVaultDeepSleep();
+    }
     return;
   }
 
@@ -1558,6 +1568,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
   if (y > 164 || y < 15) {
     quickDrawerOpen = false;
     quickSliderDragging = false;
+    powerOffConfirm = false;
     drawHomeScreen();
   }
 }
@@ -2621,6 +2632,7 @@ void loop() {
       (uint32_t)(millis() - quickDrawerOpenedAt) >= QUICK_DRAWER_TIMEOUT_MS) {
     quickDrawerOpen = false;
     quickSliderDragging = false;
+    powerOffConfirm = false;
     drawHomeScreen();
   }
 
