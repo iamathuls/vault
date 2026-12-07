@@ -2025,18 +2025,35 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
     case 2: // back
       lcd.drawLine(cx+11,cy,cx-10,cy,ink); lcd.drawLine(cx-10,cy,cx-1,cy-9,ink);
       lcd.drawLine(cx-10,cy,cx-1,cy+9,ink); break;
-    case 3: // send / Bluetooth
-    case 7: // Bluetooth power
-      lcd.drawLine(cx-5,cy-13,cx+7,cy-2,ink); lcd.drawLine(cx+7,cy-2,cx-5,cy+10,ink);
-      lcd.drawLine(cx-5,cy-13,cx-5,cy+13,ink); lcd.drawLine(cx-5,cy+1,cx+7,cy+12,ink);
-      lcd.drawLine(cx-5,cy+1,cx+7,cy-12,ink); break;
+    case 3: // Send over Bluetooth: clean, balanced Bluetooth rune
+    case 7: { // Bluetooth power/status
+      // Strong central stem and symmetric upper/lower diamonds.
+      lcd.drawLine(cx,cy-15,cx,cy+15,ink);
+      lcd.drawLine(cx,cy-15,cx+11,cy-5,ink);
+      lcd.drawLine(cx+11,cy-5,cx,cy+5,ink);
+      lcd.drawLine(cx,cy+5,cx+11,cy+15,ink);
+      lcd.drawLine(cx+11,cy+15,cx,cy+25,ink);
+      lcd.drawLine(cx,cy-15,cx+11,cy-5,ink);
+      lcd.drawLine(cx-11,cy-5,cx+11,cy+15,ink);
+      lcd.drawLine(cx-11,cy+15,cx+11,cy-5,ink);
+      lcd.drawLine(cx-11,cy-5,cx,cy-15,ink);
+      lcd.drawLine(cx-11,cy+15,cx,cy+5,ink);
+      // Slightly heavier silhouette for visibility on the small display.
+      lcd.drawLine(cx+1,cy-14,cx+1,cy+14,ink);
+      break;
+    }
     case 4: // save
       lcd.drawRoundRect(cx-12,cy-12,24,24,2,ink); lcd.drawRect(cx-7,cy-12,14,8,ink);
       lcd.drawRect(cx-7,cy+2,14,10,ink); break;
-    case 5: // regenerate
-      lcd.drawCircle(cx,cy,10,ink); lcd.drawLine(cx+2,cy-13,cx+11,cy-11,ink);
-      lcd.drawLine(cx+11,cy-11,cx+7,cy-3,ink); lcd.drawLine(cx-2,cy+13,cx-11,cy+11,ink);
-      lcd.drawLine(cx-11,cy+11,cx-7,cy+3,ink); break;
+    case 5: { // Regenerate: circular refresh arrow with clear arrowhead
+      lcd.drawArc(cx,cy,11,11,35,315,ink);
+      lcd.drawLine(cx+8,cy-8,cx+1,cy-8,ink);
+      lcd.drawLine(cx+8,cy-8,cx+8,cy-1,ink);
+      // Small counter-tail gives the refresh symbol a balanced, intentional shape.
+      lcd.drawLine(cx-8,cy+8,cx-1,cy+8,ink);
+      lcd.drawLine(cx-8,cy+8,cx-8,cy+1,ink);
+      break;
+    }
     case 6: // cancel / off
     case 12:
       lcd.drawLine(cx-10,cy-10,cx+10,cy+10,ink); lcd.drawLine(cx+10,cy-10,cx-10,cy+10,ink); break;
