@@ -2006,6 +2006,27 @@ static void openGeneratedPasswordSaveForm() {
   keyboardShift = false; keyboardSymbols = false;
   currentScreen = ADD_ACCOUNT_SCREEN; lastActivity = millis(); drawAddAccountScreen();
 }
+// Draw the Bluetooth rune independently so both password buttons use
+// exactly the same clean geometry. The button background is cleared first.
+void drawBluetoothGlyph(int cx, int cy, uint16_t color, bool bold = true) {
+  const int topY = cy - 13;
+  const int botY = cy + 13;
+  const int rightX = cx + 8;
+  const int leftX = cx - 7;
+  const int wingTop = cy - 6;
+  const int wingBot = cy + 6;
+
+  const int passes = bold ? 2 : 1;
+  for (int i = 0; i < passes; ++i) {
+    const int ox = cx + i;
+    lcd.drawLine(ox, topY, ox, botY, color);
+    lcd.drawLine(ox, topY, rightX + i, wingTop, color);
+    lcd.drawLine(rightX + i, wingTop, leftX + i, wingBot, color);
+    lcd.drawLine(leftX + i, wingTop, rightX + i, wingBot, color);
+    lcd.drawLine(rightX + i, wingBot, ox, botY, color);
+  }
+}
+
 // Small vector-only controls used by the password generator screens.
 void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
                             uint16_t fill, const char *caption = nullptr) {
@@ -2025,20 +2046,10 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
     case 2: // back
       lcd.drawLine(cx+11,cy,cx-10,cy,ink); lcd.drawLine(cx-10,cy,cx-1,cy-9,ink);
       lcd.drawLine(cx-10,cy,cx-1,cy+9,ink); break;
-    case 3: // Send over Bluetooth: standard Bluetooth rune
-    case 7: { // Bluetooth power/status: same symbol for consistency
-      // Central vertical stem.
-      lcd.drawLine(cx,cy-14,cx,cy+14,ink);
-      // Upper and lower right-facing points.
-      lcd.drawLine(cx,cy-14,cx+10,cy-5,ink);
-      lcd.drawLine(cx+10,cy-5,cx,cy+4,ink);
-      lcd.drawLine(cx,cy+4,cx+10,cy+14,ink);
-      lcd.drawLine(cx+10,cy+14,cx,cy+5,ink);
-      // Cross strokes form the recognizable Bluetooth 'B' silhouette.
-      lcd.drawLine(cx-10,cy-8,cx+10,cy+8,ink);
-      lcd.drawLine(cx-10,cy+8,cx+10,cy-8,ink);
+    case 3: // Send password over Bluetooth
+    case 7: // Bluetooth power/status
+      drawBluetoothGlyph(cx, cy, ink, true);
       break;
-    }
     case 4: // save
       lcd.drawRoundRect(cx-12,cy-12,24,24,2,ink); lcd.drawRect(cx-7,cy-12,14,8,ink);
       lcd.drawRect(cx-7,cy+2,14,10,ink); break;
