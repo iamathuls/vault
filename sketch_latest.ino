@@ -968,12 +968,18 @@ void drawButton(
 }
 
 void drawBatteryIndicator() {
-  // Percentage only; remove the battery graphic to make room for the clock.
-  lcd.fillRect(204, 3, 34, 34, PANEL);
-  lcd.setTextDatum(middle_right);
-  lcd.setTextColor(batteryPercentage <= 20 ? RED : WHITE, PANEL);
-  lcd.setTextSize(1);
-  lcd.drawString(String(batteryPercentage) + "%", 234, 20);
+  // A slim full-width battery status strip at the very top of the display.
+  uint16_t barColour;
+  if (batteryPercentage < 20) {
+    barColour = RED;
+  } else if (batteryPercentage > 85) {
+    barColour = GREEN;
+  } else if (batteryPercentage >= 70) {
+    barColour = lcd.color565(255, 220, 40); // Yellow: 70-85%
+  } else {
+    barColour = lcd.color565(255, 145, 35); // Orange: 20-70%
+  }
+  lcd.fillRect(0, 0, 240, 4, barColour);
 }
 
 void drawHeaderClock() {
@@ -1009,20 +1015,11 @@ void drawHeaderClock() {
   lcd.drawFastHLine(12, 41, 216, BORDER);
 }*/
 void drawHeader(const char *title) {
+  // Keep the top area clean: no page title, clock, or percentage text.
+  // The only header element is the 4-pixel battery-colour strip.
+  (void)title;
   lcd.fillScreen(BG);
-  lcd.fillRect(0, 0, 240, 40, PANEL);
-
-  // Page title on the left
-  lcd.setTextDatum(middle_left);
-  lcd.setTextColor(CYAN, PANEL);
-  lcd.setTextSize(1);
-  lcd.drawString(title, 10, 20);
-
-  // Clock and battery percentage share the right side of the header.
-  drawHeaderClock();
   drawBatteryIndicator();
-
-  lcd.drawFastHLine(12, 41, 216, BORDER);
 }
 
 void drawPINStatus() {
@@ -1383,20 +1380,12 @@ void handleAOAQRScreenTouch(uint16_t x, uint16_t y) {
 // TEMPORARY HOME SCREEN
 // =================================================
 
-// Compact vector artwork keeps the home screen self-contained in firmware.
+// Full-width home-screen brand title.
 void drawVaultBrand() {
-  const uint16_t accent = CYAN;
-  // Shield/lock mark
-  lcd.drawRoundRect(17, 52, 25, 29, 5, accent);
-  lcd.drawRoundRect(23, 57, 13, 12, 5, accent);
-  lcd.fillRoundRect(21, 65, 17, 12, 3, accent);
-  lcd.fillCircle(29, 69, 2, BG);
-  lcd.drawFastVLine(29, 70, 4, BG);
-
-  lcd.setTextDatum(middle_left);
+  lcd.setTextDatum(middle_center);
   lcd.setTextColor(WHITE, BG);
   lcd.setTextSize(2);
-  lcd.drawString("ATHUL'S VAULT", 49, 67);
+  lcd.drawString("Hardware Vault", 120, 67);
 }
 
 void drawHomeIcon(uint8_t type, int cx, int cy) {
@@ -2448,11 +2437,6 @@ void loop() {
   }
 
   static unsigned long lastBatteryUpdate = 0;
-
-  if (millis() - lastHeaderClockRefresh >= 1000) {
-    lastHeaderClockRefresh = millis();
-    drawHeaderClock();
-  }
 
   if (millis() - lastBatteryUpdate >= 30000) {
   lastBatteryUpdate = millis();
