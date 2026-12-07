@@ -2053,11 +2053,21 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
     case 4: // save
       lcd.drawRoundRect(cx-12,cy-12,24,24,2,ink); lcd.drawRect(cx-7,cy-12,14,8,ink);
       lcd.drawRect(cx-7,cy+2,14,10,ink); break;
-    case 5: { // Regenerate: circular arrow with a single clear arrowhead
-      // Leave a small opening at the upper-right for the arrowhead.
-      lcd.drawArc(cx,cy,11,11,48,320,ink);
-      lcd.drawLine(cx+7,cy-8,cx+13,cy-8,ink);
-      lcd.drawLine(cx+7,cy-8,cx+10,cy-2,ink);
+    case 5: { // Regenerate: clean segmented circular-arrow glyph
+      // Draw the ring as connected straight segments rather than drawArc(),
+      // whose end caps can look detached at this small icon size.
+      const int px[10] = { cx+5, cx, cx-7, cx-11, cx-11,
+                           cx-7, cx, cx+7, cx+11, cx+11 };
+      const int py[10] = { cy-10, cy-12, cy-9, cy-3, cy+4,
+                           cy+10, cy+12, cy+9, cy+3, cy-3 };
+      for (int i = 0; i < 9; ++i) {
+        lcd.drawLine(px[i], py[i], px[i+1], py[i+1], ink);
+        lcd.drawLine(px[i]+1, py[i], px[i+1]+1, py[i+1], ink);
+      }
+      // Arrowhead joins the open end at the upper-right of the ring.
+      lcd.drawLine(cx+11, cy-3, cx+7, cy-12, ink);
+      lcd.drawLine(cx+7, cy-12, cx+2, cy-5, ink);
+      lcd.drawLine(cx+7, cy-12, cx+15, cy-11, ink);
       break;
     }
     case 6: // cancel / off
