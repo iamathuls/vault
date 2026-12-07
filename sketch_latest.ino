@@ -2050,16 +2050,23 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
   lcd.fillRoundRect(x, y, w, h, 6, fill);
   lcd.drawRoundRect(x, y, w, h, 6, BORDER);
   int cx = x + w / 2;
-  int cy = y + (caption ? h / 2 - 7 : h / 2);
+  // Large option tiles get a larger icon and more vertical separation from the label.
+  int cy = y + (caption ? h / 2 - 13 : h / 2);
   uint16_t ink = WHITE;
   switch (type) {
-    case 0: // default / sparkle
-      lcd.drawLine(cx,cy-12,cx,cy+12,ink); lcd.drawLine(cx-12,cy,cx+12,cy,ink);
-      lcd.drawLine(cx-8,cy-8,cx+8,cy+8,ink); lcd.drawLine(cx-8,cy+8,cx+8,cy-8,ink); break;
-    case 1: // custom sliders
-      lcd.drawLine(cx-13,cy-8,cx+13,cy-8,ink); lcd.drawLine(cx-13,cy,cx+13,cy,ink);
-      lcd.drawLine(cx-13,cy+8,cx+13,cy+8,ink);
-      lcd.drawCircle(cx-5,cy-8,3,ink); lcd.drawCircle(cx+6,cy,3,ink); lcd.drawCircle(cx-1,cy+8,3,ink); break;
+    case 0: // default / enlarged sparkle
+      lcd.drawLine(cx,cy-17,cx,cy+17,ink); lcd.drawLine(cx-17,cy,cx+17,cy,ink);
+      lcd.drawLine(cx-12,cy-12,cx+12,cy+12,ink); lcd.drawLine(cx-12,cy+12,cx+12,cy-12,ink);
+      lcd.drawLine(cx,cy-17,cx,cy+17,ink);
+      break;
+    case 1: // custom / enlarged adjustment sliders
+      lcd.drawLine(cx-19,cy-11,cx+19,cy-11,ink);
+      lcd.drawLine(cx-19,cy,cx+19,cy,ink);
+      lcd.drawLine(cx-19,cy+11,cx+19,cy+11,ink);
+      lcd.drawCircle(cx-7,cy-11,4,ink);
+      lcd.drawCircle(cx+9,cy,4,ink);
+      lcd.drawCircle(cx-2,cy+11,4,ink);
+      break;
     case 2: // back
       lcd.drawLine(cx+11,cy,cx-10,cy,ink); lcd.drawLine(cx-10,cy,cx-1,cy-9,ink);
       lcd.drawLine(cx-10,cy,cx-1,cy+9,ink); break;
@@ -2096,8 +2103,10 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
       lcd.drawLine(cx-11,cy,cx-3,cy+8,ink); lcd.drawLine(cx-3,cy+8,cx+12,cy-9,ink); break;
   }
   if (caption) {
-    lcd.setTextDatum(middle_center); lcd.setTextColor(WHITE, fill); lcd.setTextSize(1);
-    lcd.drawString(caption, cx, y + h - 12);
+    lcd.setTextDatum(middle_center);
+    lcd.setTextColor(WHITE, fill);
+    lcd.setTextSize(2);
+    lcd.drawString(caption, cx, y + h - 16);
   }
 }
 
@@ -2105,8 +2114,8 @@ void drawPasswordModeScreen() {
   drawHeader("PASSWORD OPTIONS");
   lcd.setTextDatum(middle_center); lcd.setTextColor(MUTED,BG); lcd.setTextSize(1);
   lcd.drawString("Select a password generation mode",120,54);
-  drawPasswordIconButton(20,75,200,76,0,lcd.color565(0,105,70),"DEFAULT - 12 CHAR");
-  drawPasswordIconButton(20,164,200,76,1,lcd.color565(0,105,125),"CUSTOM PASSWORD");
+  drawPasswordIconButton(20,75,200,76,0,lcd.color565(0,105,70),"DEFAULT");
+  drawPasswordIconButton(20,164,200,76,1,lcd.color565(0,105,125),"CUSTOM");
   drawPasswordIconButton(99,263,42,40,2,PANEL);
 }
 void handlePasswordModeTouch(uint16_t x,uint16_t y) {
