@@ -2,7 +2,6 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <LovyanGFX.hpp>
-#include <Adafruit_Fingerprint.h>
 #include <SD_MMC.h>
 #include <Preferences.h>
 #include <esp_system.h>
@@ -30,13 +29,6 @@
 #define TOUCH_INT  17
 #define TOUCH_ADDR 0x38
 
-// R307S on UART1
-#define FP_RX 21
-#define FP_TX 14
-#define TOUCH_PIN 3
-
-HardwareSerial FingerSerial(1);
-Adafruit_Fingerprint finger(&FingerSerial);
 
 #define BATTERY_ADC_PIN 9
 #define BATTERY_VOLTAGE_MULTIPLIER 1.99f
@@ -160,8 +152,6 @@ String accountUser = "";
 String accountPassword = "";
 
 const uint32_t AUTO_LOCK_MS = 180000;
-const uint32_t FP_POLL_MS = 100;
-const uint8_t MAX_FP_FAILURES = 3;
 
 // ----- Display configuration -----
 
@@ -217,7 +207,6 @@ LGFX lcd;
 // ----- Screens -----
 
 enum Screen {
-  FINGERPRINT_SCREEN,
   PIN_SCREEN,
   HOME_SCREEN,
   MY_ACCOUNTS_SCREEN,
@@ -230,12 +219,10 @@ enum Screen {
   GENERATE_SCREEN,
   SETTINGS_SCREEN,
   CHANGE_PIN_SCREEN,
-  SYSTEM_INFO_SCREEN,
-  FINGERPRINT_MGMT_SCREEN,
-  FINGERPRINT_DELETE_CONFIRM_SCREEN
+  SYSTEM_INFO_SCREEN
 };
 
-Screen currentScreen = FINGERPRINT_SCREEN;
+Screen currentScreen = PIN_SCREEN;
 
 // Two-step confirmation prevents accidental shutdown from the lock screen.
 bool powerOffConfirm = false;
@@ -284,24 +271,14 @@ uint32_t pinPreviewUntil = 0;
 const uint32_t PIN_PREVIEW_MS = 900;
 String settingsMessage = "";
 String statusMessage = "";
-uint16_t fingerprintSelectedSlot = 1;
-uint16_t fingerprintStoredCount = 0;
-bool fingerprintSelectedSlotOccupied = false;
-String fingerprintMgmtMessage = "";
 
 uint32_t statusUntil = 0;
 uint32_t lastActivity = 0;
-uint32_t lastFingerprintPoll = 0;
 
-uint8_t fingerprintFailures = 0;
 
 bool touchAvailable = false;
-bool fingerDown = false;
-bool fingerprintReady = false;
+bool touchDown = false;
 
-// Prevent repeatedly scanning the same finger
-// until it has been removed from the sensor.
-bool fingerprintWaitingForRemoval = false;
 
 // ----- Colours -----
 
@@ -310,7 +287,6 @@ uint16_t CYAN, RED, GREEN, BORDER;
 
 // ----- Forward declarations -----
 
-void drawFingerprintScreen();
 void drawPINScreen();
 void drawHomeScreen();
 void drawSettingsScreen();
@@ -319,14 +295,6 @@ void drawSystemInfoScreen();
 void handleSettingsTouch(uint16_t x, uint16_t y);
 void handleChangePINTouch(uint16_t x, uint16_t y);
 void handleSystemInfoTouch(uint16_t x, uint16_t y);
-void drawFingerprintManagementScreen();
-void handleFingerprintManagementTouch(uint16_t x, uint16_t y);
-void drawFingerprintDeleteConfirmScreen();
-void handleFingerprintDeleteConfirmTouch(uint16_t x, uint16_t y);
-bool checkFingerprintSlot(uint16_t slot, bool &occupied);
-bool findNextFreeFingerprintSlot(uint16_t startSlot, uint16_t &freeSlot);
-bool enrollFingerprintAtSlot(uint16_t slot);
-void refreshFingerprintManagementData();
 bool initVaultConfig();
 bool verifyVaultPIN(const String &candidate);
 bool saveVaultPIN(const String &candidate);
@@ -1081,76 +1049,7 @@ void setStatus(const char *message, uint32_t duration) {
 // FINGERPRINT-FIRST LOCK SCREEN
 // =================================================
 
-void drawFingerprintScreen() {
-  drawHeader("SECURE VAULT");
 
-  // Simple fingerprint indicator
-  lcd.drawCircle(120, 91, 27, CYAN);
-  lcd.drawCircle(120, 91, 21, CYAN);
-  lcd.drawCircle(120, 91, 14, CYAN);
-
-  lcd.fillRect(115, 104, 10, 17, BG);
-
-  lcd.setTextDatum(middle_center);
-  lcd.setTextColor(WHITE, BG);
-  lcd.setTextSize(2);
-
-  if (!fingerprintReady) {
-    lcd.drawString("Sensor unavailable", 120, 143);
-    lcd.setTextColor(RED, BG);
-    lcd.setTextSize(1);
-    lcd.drawString("Use your PIN to unlock", 120, 165);
-  } else if (fingerprintFailures >= MAX_FP_FAILURES) {
-    lcd.drawString("PIN required", 120, 143);
-    lcd.setTextColor(MUTED, BG);
-    lcd.setTextSize(1);
-    lcd.drawString("Three failed fingerprint attempts", 120, 165);
-  } else {
-    lcd.drawString("Fingerprint unlock", 120, 143);
-    lcd.setTextColor(MUTED, BG);
-    lcd.setTextSize(1);
-
-    if (fingerprintWaitingForRemoval) {
-      lcd.drawString("Remove your finger", 120, 165);
-    } else {
-      lcd.drawString("Place your finger on sensor", 120, 165);
-    }
-
-    char attempts[32];
-    snprintf(
-      attempts, sizeof(attempts),
-      "Failed attempts: %u/%u",
-      fingerprintFailures, MAX_FP_FAILURES
-    );
-    lcd.drawString(attempts, 120, 190);
-  }
-
-  drawButton(
-    20, 224, 200, 36,
-    "USE PIN INSTEAD",
-    lcd.color565(0, 105, 125),
-    WHITE
-  );
-
-  if (powerOffConfirm) {
-    drawButton(12, 267, 102, 38, "CANCEL", PANEL, WHITE);
-    drawButton(126, 267, 102, 38, "YES, OFF", lcd.color565(120, 35, 40), WHITE);
-  } else {
-    drawButton(20, 267, 200, 38, "POWER OFF", lcd.color565(120, 35, 40), WHITE);
-  }
-
-  // Show a recent fingerprint result, if any.
-  if (statusMessage.length() > 0 &&
-      (int32_t)(millis() - statusUntil) < 0) {
-    lcd.fillRect(10, 197, 220, 18, BG);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(
-      fingerprintFailures > 0 ? RED : GREEN, BG
-    );
-    lcd.setTextSize(1);
-    lcd.drawString(statusMessage, 120, 213);
-  }
-}
 
 // =================================================
 // PIN SCREEN
@@ -1244,10 +1143,6 @@ void unlockVault() {
     enteredPIN = "";
     statusMessage = "";
 
-    // A successful PIN unlock resets fingerprint failures.
-    fingerprintFailures = 0;
-    fingerprintWaitingForRemoval = true;
-
     currentScreen = HOME_SCREEN;
     lastActivity = millis();
 
@@ -1265,107 +1160,13 @@ void unlockVault() {
 // FINGERPRINT PROCESSING
 // =================================================
 
-void fingerprintUnlockSuccess() {
-  Serial.printf(
-    "Fingerprint match: ID %u, confidence %u\n",
-    finger.fingerID, finger.confidence
-  );
 
-  fingerprintFailures = 0;
-  fingerprintWaitingForRemoval = true;
-  enteredPIN = "";
-  statusMessage = "";
 
-  currentScreen = HOME_SCREEN;
-  lastActivity = millis();
 
-  Serial.println("Vault unlocked with fingerprint.");
-  drawHomeScreen();
-}
-
-void fingerprintAttemptFailed(const char *message) {
-  fingerprintFailures++;
-
-  Serial.printf(
-    "Fingerprint attempt failed (%u/%u): %s\n",
-    fingerprintFailures, MAX_FP_FAILURES, message
-  );
-
-  if (fingerprintFailures >= MAX_FP_FAILURES) {
-    setStatus("PIN fallback activated", 3000);
-    currentScreen = PIN_SCREEN;
-    enteredPIN = "";
-    drawPINScreen();
-  } else {
-    setStatus(message, 2000);
-    drawFingerprintScreen();
-  }
-}
 
 // Polls the sensor without an enrolment/search loop.
 // A finger must be removed before another attempt.
-void pollFingerprint() {
-  if (!fingerprintReady) return;
-  if (currentScreen != FINGERPRINT_SCREEN) return;
 
-  uint32_t now = millis();
-
-  if (now - lastFingerprintPoll < FP_POLL_MS) return;
-  lastFingerprintPoll = now;
-
-  // R307S touch detection is active LOW
-if (digitalRead(TOUCH_PIN) == HIGH) {
-  // No finger touching the sensor
-  fingerprintWaitingForRemoval = false;
-  return;
-}
-
-// Avoid processing the same finger repeatedly
-if (fingerprintWaitingForRemoval) {
-  return;
-}
-
-  int p = finger.getImage();
-
-  if (p == FINGERPRINT_NOFINGER) {
-    fingerprintWaitingForRemoval = false;
-    return;
-  }
-
-  // Ignore the same finger until it is removed.
-  if (fingerprintWaitingForRemoval) return;
-
-  if (p != FINGERPRINT_OK) {
-    // Sensor/communication errors aren't treated as
-    // a mismatched fingerprint.
-    return;
-  }
-
-  // Finger image captured. Require removal before
-  // accepting another attempt.
-  fingerprintWaitingForRemoval = true;
-
-  p = finger.image2Tz();
-
-  if (p != FINGERPRINT_OK) {
-    fingerprintAttemptFailed("Could not read fingerprint");
-    return;
-  }
-
-  p = finger.fingerSearch();
-
-  if (p == FINGERPRINT_OK) {
-    fingerprintUnlockSuccess();
-  } else if (p == FINGERPRINT_NOTFOUND) {
-    fingerprintAttemptFailed("Fingerprint not recognised");
-  } else {
-    // Unexpected protocol/device errors are logged,
-    // but don't count as a wrong-finger attempt.
-    Serial.printf("Fingerprint search error: %d\n", p);
-    setStatus("Sensor communication error", 2000);
-    drawFingerprintScreen();
-  }
-}
 
 // =================================================
 // AOA - TEMPORARY ADD-ONLY PIN + MASTER ADMIN
@@ -1637,7 +1438,6 @@ void drawSettingsScreen() {
   drawHeader("SETTINGS");
   drawButton(20, 52, 200, 32, "Change PIN", PANEL);
   drawButton(20, 90, 200, 32, "System details", PANEL);
-  drawButton(20, 128, 200, 32, "Fingerprint management", PANEL);
   drawButton(20, 170, 200, 32, "LOCK VAULT", lcd.color565(120, 35, 40), WHITE);
   drawButton(20, 208, 200, 32, aoaActive ? "AOA QR" : "AOA", aoaActive ? lcd.color565(110, 70, 20) : lcd.color565(0, 105, 125), WHITE);
   drawButton(20, 246, 200, 32, "BLUETOOTH OFF", bleKeyboardStarted ? lcd.color565(0, 105, 70) : PANEL, WHITE);
@@ -1739,99 +1539,16 @@ void handleChangePINTouch(uint16_t x,uint16_t y) {
 void handleSystemInfoTouch(uint16_t x,uint16_t y) {
   if(x>=20&&x<=220&&y>=275&&y<=309){currentScreen=SETTINGS_SCREEN;drawSettingsScreen();}
 }
-bool checkFingerprintSlot(uint16_t slot, bool &occupied) {
-  occupied=false;
-  if(!fingerprintReady||slot<1||slot>finger.capacity)return false;
-  uint8_t p=finger.loadModel(slot);
-  if(p==FINGERPRINT_OK){occupied=true;return true;}
-  // Empty template slots may be reported as DBRANGEFAIL by R30x sensors.
-  if(p==FINGERPRINT_BADLOCATION||p==FINGERPRINT_NOTFOUND||p==FINGERPRINT_DBRANGEFAIL)return true;
-  Serial.printf("Fingerprint slot check failed: ID %u, code %u\\n",slot,p);
-  return false;
-}
-bool findNextFreeFingerprintSlot(uint16_t startSlot,uint16_t &freeSlot) {
-  if(!fingerprintReady||finger.capacity==0)return false;
-  if(startSlot<1||startSlot>finger.capacity)startSlot=1;
-  for(uint16_t i=0;i<finger.capacity;i++){
-    uint16_t id=((startSlot-1+i)%finger.capacity)+1; bool used=false;
-    if(!checkFingerprintSlot(id,used))return false;
-    if(!used){freeSlot=id;return true;}
-  }
-  return false;
-}
-void refreshFingerprintManagementData(){
-  if(!fingerprintReady)return;
-  if(finger.getTemplateCount()==FINGERPRINT_OK)fingerprintStoredCount=finger.templateCount;
-  else fingerprintMgmtMessage="Could not read template count";
-  if(fingerprintSelectedSlot<1||fingerprintSelectedSlot>finger.capacity)fingerprintSelectedSlot=1;
-  bool used=false;
-  if(checkFingerprintSlot(fingerprintSelectedSlot,used))fingerprintSelectedSlotOccupied=used;
-  else fingerprintMgmtMessage="Sensor communication error";
-}
-void drawFingerprintManagementScreen(){
-  drawHeader("FINGERPRINTS");
-  lcd.setTextDatum(middle_center);lcd.setTextColor(MUTED,BG);lcd.setTextSize(1);
-  char count[40];snprintf(count,sizeof(count),"Stored: %u / %u",fingerprintStoredCount,finger.capacity);lcd.drawString(count,120,59);
-  lcd.setTextColor(WHITE,BG);lcd.drawString("Selected template slot",120,82);
-  drawButton(16,94,48,32,"-",PANEL,WHITE);
-  char idText[20];snprintf(idText,sizeof(idText),"ID %u",fingerprintSelectedSlot);
-  uint16_t fieldBg=lcd.color565(18,28,42);
-  lcd.fillRoundRect(72,94,96,32,5,fieldBg);lcd.drawRoundRect(72,94,96,32,5,CYAN);
-  lcd.setTextColor(CYAN,fieldBg);lcd.setTextSize(2);lcd.drawString(idText,120,110);
-  drawButton(176,94,48,32,"+",PANEL,WHITE);
-  lcd.setTextSize(1);lcd.setTextColor(fingerprintSelectedSlotOccupied?RED:GREEN,BG);
-  lcd.drawString(fingerprintSelectedSlotOccupied?"OCCUPIED - fingerprint saved":"EMPTY - available for enrolment",120,139);
-  drawButton(16,157,98,38,"NEXT FREE",lcd.color565(0,105,125),WHITE);
-  drawButton(126,157,98,38,"ENROL",lcd.color565(0,105,70),WHITE);
-  drawButton(16,207,208,38,"DELETE SELECTED",lcd.color565(120,35,40),WHITE);
-  if(fingerprintMgmtMessage.length()){lcd.setTextColor(RED,BG);lcd.setTextSize(1);lcd.drawString(fingerprintMgmtMessage,120,257);}
-  drawButton(20,275,200,34,"BACK",PANEL,WHITE);
-}
-void drawFingerprintDeleteConfirmScreen(){
-  drawHeader("DELETE FINGERPRINT");lcd.setTextDatum(middle_center);lcd.setTextColor(WHITE,BG);lcd.setTextSize(1);
-  char msg[40];snprintf(msg,sizeof(msg),"Delete template ID %u?",fingerprintSelectedSlot);lcd.drawString(msg,120,91);
-  lcd.setTextColor(RED,BG);lcd.drawString("This cannot be undone.",120,119);
-  drawButton(16,177,96,42,"CANCEL",PANEL,WHITE);
-  drawButton(128,177,96,42,"DELETE",lcd.color565(120,35,40),WHITE);
-}
-bool waitForFingerprintImage(const char *prompt,uint32_t timeoutMs){
-  lcd.fillRect(8,55,224,205,BG);lcd.setTextDatum(middle_center);lcd.setTextColor(CYAN,BG);lcd.setTextSize(2);lcd.drawString("ENROLL FINGER",120,82);
-  lcd.setTextColor(WHITE,BG);lcd.setTextSize(1);lcd.drawString(prompt,120,120);lcd.drawString("Waiting for sensor...",120,151);
-  uint32_t start=millis();
-  while(millis()-start<timeoutMs){uint8_t p=finger.getImage();if(p==FINGERPRINT_OK)return true;if(p!=FINGERPRINT_NOFINGER&&p!=FINGERPRINT_PACKETRECIEVEERR)Serial.printf("Fingerprint capture code %u\\n",p);delay(60);}
-  return false;
-}
-bool waitForFingerprintRemoval(uint32_t timeoutMs){
-  lcd.fillRect(8,55,224,205,BG);lcd.setTextDatum(middle_center);lcd.setTextColor(CYAN,BG);lcd.setTextSize(2);lcd.drawString("REMOVE FINGER",120,100);
-  lcd.setTextColor(WHITE,BG);lcd.setTextSize(1);lcd.drawString("Lift your finger from sensor",120,135);
-  uint32_t start=millis();while(millis()-start<timeoutMs){if(finger.getImage()==FINGERPRINT_NOFINGER)return true;delay(60);}return false;
-}
-bool enrollFingerprintAtSlot(uint16_t slot){
-  if(!fingerprintReady||slot<1||slot>finger.capacity)return false;
-  bool used=false;if(!checkFingerprintSlot(slot,used)||used){fingerprintMgmtMessage=used?"Slot is already occupied":"Could not check slot";return false;}
-  if(!waitForFingerprintImage("Place finger on sensor",15000)){fingerprintMgmtMessage="First scan timed out";return false;}
-  uint8_t p=finger.image2Tz(1);if(p!=FINGERPRINT_OK){fingerprintMgmtMessage="First scan could not be processed";return false;}
-  if(!waitForFingerprintRemoval(10000)){fingerprintMgmtMessage="Finger was not removed";return false;}
-  if(!waitForFingerprintImage("Place the SAME finger again",15000)){fingerprintMgmtMessage="Second scan timed out";return false;}
-  p=finger.image2Tz(2);if(p!=FINGERPRINT_OK){fingerprintMgmtMessage="Second scan could not be processed";return false;}
-  p=finger.createModel();if(p!=FINGERPRINT_OK){fingerprintMgmtMessage=p==FINGERPRINT_ENROLLMISMATCH?"Scans did not match - retry":"Could not create fingerprint";return false;}
-  p=finger.storeModel(slot);if(p!=FINGERPRINT_OK){fingerprintMgmtMessage="Could not save template to sensor";return false;}
-  Serial.printf("Fingerprint enrolled in template ID %u\\n",slot);fingerprintMgmtMessage="Fingerprint enrolled successfully";return true;
-}
-void handleFingerprintManagementTouch(uint16_t x,uint16_t y){
-  if(y>=275&&y<=309&&x>=20&&x<=220){currentScreen=SETTINGS_SCREEN;fingerprintMgmtMessage="";drawSettingsScreen();return;}
-  if(y>=94&&y<=126){if(x>=16&&x<=64&&fingerprintSelectedSlot>1)fingerprintSelectedSlot--;else if(x>=176&&x<=224&&fingerprintSelectedSlot<finger.capacity)fingerprintSelectedSlot++;refreshFingerprintManagementData();drawFingerprintManagementScreen();return;}
-  if(y>=157&&y<=195){
-    if(x>=16&&x<=114){uint16_t freeID=0;if(findNextFreeFingerprintSlot(fingerprintSelectedSlot,freeID)){fingerprintSelectedSlot=freeID;fingerprintMgmtMessage="Next empty slot selected";}else fingerprintMgmtMessage="No free slot or sensor error";refreshFingerprintManagementData();drawFingerprintManagementScreen();return;}
-    if(x>=126&&x<=224){refreshFingerprintManagementData();if(fingerprintSelectedSlotOccupied){fingerprintMgmtMessage="Choose an empty slot first";drawFingerprintManagementScreen();return;}fingerprintMgmtMessage="";lastActivity=millis();bool ok=enrollFingerprintAtSlot(fingerprintSelectedSlot);refreshFingerprintManagementData();drawFingerprintManagementScreen();if(ok)setStatus("Fingerprint enrolled",2200);return;}
-  }
-  if(y>=207&&y<=245&&x>=16&&x<=224){refreshFingerprintManagementData();if(!fingerprintSelectedSlotOccupied){fingerprintMgmtMessage="Selected slot is empty";drawFingerprintManagementScreen();return;}currentScreen=FINGERPRINT_DELETE_CONFIRM_SCREEN;drawFingerprintDeleteConfirmScreen();}
-}
-void handleFingerprintDeleteConfirmTouch(uint16_t x,uint16_t y){
-  if(y<177||y>219)return;
-  if(x>=16&&x<=112){currentScreen=FINGERPRINT_MGMT_SCREEN;drawFingerprintManagementScreen();return;}
-  if(x>=128&&x<=224){uint8_t p=finger.deleteModel(fingerprintSelectedSlot);if(p==FINGERPRINT_OK){Serial.printf("Fingerprint template ID %u deleted.\\n",fingerprintSelectedSlot);fingerprintMgmtMessage="Fingerprint deleted";}else{Serial.printf("Fingerprint delete failed for ID %u (code %u)\\n",fingerprintSelectedSlot,p);fingerprintMgmtMessage="Delete failed - sensor error";}currentScreen=FINGERPRINT_MGMT_SCREEN;refreshFingerprintManagementData();drawFingerprintManagementScreen();}
-}
+
+
+
+
+
+
+
+
+
+
 
 
 static void secureClearGeneratedPassword() {
@@ -2189,7 +1906,6 @@ void enterVaultDeepSleep() {
 
   // Close peripherals where supported. Deep sleep itself powers down the
   // ESP32-S3 digital peripherals and radio; RESET is the intended restart.
-  FingerSerial.end();
   SD_MMC.end();
   digitalWrite(TFT_BL, LOW);
   delay(100);
@@ -2216,58 +1932,19 @@ void lockVault() {
   secureClearGeneratedPassword();
   editingExistingAccount = false; passwordVisible = false;
 
-  // This is a new lock session following a successful
-  // unlock; start its fingerprint failure count at zero.
-  fingerprintFailures = 0;
-  fingerprintWaitingForRemoval = true;
-
-  currentScreen = FINGERPRINT_SCREEN;
+  currentScreen = PIN_SCREEN;
   powerOffConfirm = false;
   lastActivity = millis();
 
   Serial.println("Vault locked.");
-  drawFingerprintScreen();
+  drawPINScreen();
 }
 
 // =================================================
 // TOUCH HANDLING
 // =================================================
 
-void handleFingerprintTouch(uint16_t x, uint16_t y) {
-  // PIN fallback remains available above the power control.
-  if (x >= 20 && x <= 220 && y >= 224 && y <= 260) {
-    powerOffConfirm = false;
-    enteredPIN = "";
-    statusMessage = "";
-    currentScreen = PIN_SCREEN;
-    drawPINScreen();
-    Serial.println("PIN fallback selected.");
-    return;
-  }
 
-  if (y >= 267 && y <= 305) {
-    if (!powerOffConfirm) {
-      powerOffConfirm = true;
-      statusMessage = "";
-      drawFingerprintScreen();
-      Serial.println("Power off requested; awaiting confirmation.");
-      return;
-    }
-
-    if (x >= 126 && x <= 228) {
-      Serial.println("Power off confirmed.");
-      enterVaultDeepSleep();
-      return;
-    }
-
-    if (x >= 12 && x <= 114) {
-      powerOffConfirm = false;
-      drawFingerprintScreen();
-      Serial.println("Power off cancelled.");
-      return;
-    }
-  }
-}
 
 void handlePINTouch(uint16_t x, uint16_t y) {
   int col = -1;
@@ -2627,34 +2304,8 @@ void setup() {
   // BLE HID is intentionally left off at boot.
   // It is started only when the user taps BT on the account details screen.
 
-  pinMode(TOUCH_PIN, INPUT);
-
-  // Start R307S UART1.
-  FingerSerial.begin(57600, SERIAL_8N1, FP_RX, FP_TX);
-  finger.begin(57600);
-  delay(300);
-
-  fingerprintReady = finger.verifyPassword();
-
   Serial.println();
   Serial.println("ES3C28P Password Vault - Stage 7 AOA Add Over Air");
-
-  if (fingerprintReady) {
-    Serial.println("R307S detected successfully.");
-
-    if (finger.getParameters() == FINGERPRINT_OK) {
-      Serial.printf(
-        "Sensor capacity: %u\n", finger.capacity
-      );
-      Serial.printf(
-        "Sensor security level: %u\n",
-        finger.security_level
-      );
-    }
-  } else {
-    Serial.println("R307S NOT detected.");
-    Serial.println("PIN fallback will remain available.");
-  }
 
   // Use India Standard Time for the device clock display.
   setenv("TZ", "IST-5:30", 1);
@@ -2718,11 +2369,10 @@ void setup() {
   );
 
   lastActivity = millis();
-  fingerprintWaitingForRemoval = false;
 
   if (touchAvailable) {
     currentScreen = FINGERPRINT_SCREEN;
-    drawFingerprintScreen();
+    drawPINScreen();
   } else {
     lcd.fillScreen(BG);
     lcd.setTextDatum(middle_center);
@@ -2781,13 +2431,11 @@ void loop() {
   bool touching = readTouch(x, y);
 
   // Process only the start of each touch.
-  if (touching && !fingerDown) {
-    fingerDown = true;
+  if (touching && !touchDown) {
+    touchDown = true;
     lastActivity = millis();
 
-    if (currentScreen == FINGERPRINT_SCREEN) {
-      handleFingerprintTouch(x, y);
-    } else if (currentScreen == PIN_SCREEN) {
+    if (currentScreen == PIN_SCREEN) {
       handlePINTouch(x, y);
     } else if (currentScreen == MY_ACCOUNTS_SCREEN) {
       handleAccountsTouch(x, y);
@@ -2811,26 +2459,19 @@ void loop() {
       handleChangePINTouch(x, y);
     } else if (currentScreen == SYSTEM_INFO_SCREEN) {
       handleSystemInfoTouch(x, y);
-    } else if (currentScreen == FINGERPRINT_MGMT_SCREEN) {
-      handleFingerprintManagementTouch(x, y);
-    } else if (currentScreen == FINGERPRINT_DELETE_CONFIRM_SCREEN) {
-      handleFingerprintDeleteConfirmTouch(x, y);
     } else {
       handleHomeTouch(x, y);
     }
   } else if (!touching) {
-    fingerDown = false;
+    touchDown = false;
   }
-
-  // Fingerprint polling is active only on its screen.
-  pollFingerprint();
 
   // Refresh expired messages.
   if (statusMessage.length() > 0 &&
       (int32_t)(millis() - statusUntil) >= 0) {
     statusMessage = "";
 
-    if (currentScreen == FINGERPRINT_SCREEN) {
+    if (currentScreen == PIN_SCREEN) {
       drawFingerprintScreen();
     } else if (currentScreen == PIN_SCREEN) {
       drawPINScreen();
@@ -2853,9 +2494,7 @@ void loop() {
        currentScreen == GENERATE_SCREEN ||
        currentScreen == SETTINGS_SCREEN ||
        currentScreen == CHANGE_PIN_SCREEN ||
-       currentScreen == SYSTEM_INFO_SCREEN ||
-       currentScreen == FINGERPRINT_MGMT_SCREEN ||
-       currentScreen == FINGERPRINT_DELETE_CONFIRM_SCREEN) &&
+       currentScreen == SYSTEM_INFO_SCREEN) &&
       millis() - lastActivity >= AUTO_LOCK_MS) {
     lockVault();
   }
