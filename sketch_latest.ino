@@ -1383,19 +1383,79 @@ void handleAOAQRScreenTouch(uint16_t x, uint16_t y) {
 // TEMPORARY HOME SCREEN
 // =================================================
 
-void drawHomeScreen() {
-  drawHeader("VAULT HOME");
-  lcd.setTextDatum(middle_center);
-  lcd.setTextColor(GREEN, BG);
+// Compact vector artwork keeps the home screen self-contained in firmware.
+void drawVaultBrand() {
+  const uint16_t accent = CYAN;
+  // Shield/lock mark
+  lcd.drawRoundRect(17, 52, 25, 29, 5, accent);
+  lcd.drawRoundRect(23, 57, 13, 12, 5, accent);
+  lcd.fillRoundRect(21, 65, 17, 12, 3, accent);
+  lcd.fillCircle(29, 69, 2, BG);
+  lcd.drawFastVLine(29, 70, 4, BG);
+
+  lcd.setTextDatum(middle_left);
+  lcd.setTextColor(WHITE, BG);
   lcd.setTextSize(2);
-  lcd.drawString("ATHUL'S VAULT", 120, 72);
-  //lcd.setTextColor(MUTED, BG);
-  //lcd.setTextSize(1);
-  //lcd.drawString("Touchscreen + serial-assisted entry", 120, 102);
-  drawButton(20, 96, 200, 34, "My Accounts", PANEL);
-  drawButton(20, 136, 200, 34, "Add Account", PANEL);
-  drawButton(20, 176, 200, 34, "Generate", PANEL);
-  drawButton(20, 216, 200, 34, "Settings", PANEL);
+  lcd.drawString("ATHUL'S VAULT", 49, 67);
+}
+
+void drawHomeIcon(uint8_t type, int cx, int cy) {
+  const uint16_t ink = CYAN;
+  if (type == 0) { // My Accounts: folder / records
+    lcd.drawRoundRect(cx - 19, cy - 12, 38, 27, 4, ink);
+    lcd.drawFastHLine(cx - 17, cy - 5, 34, ink);
+    lcd.drawLine(cx - 12, cy - 16, cx + 2, cy - 16, ink);
+    lcd.drawLine(cx - 12, cy - 16, cx - 8, cy - 12, ink);
+    lcd.drawFastHLine(cx - 10, cy + 2, 20, ink);
+  } else if (type == 1) { // Add Account: plus
+    lcd.drawCircle(cx, cy, 18, ink);
+    lcd.fillRoundRect(cx - 3, cy - 12, 6, 24, 2, ink);
+    lcd.fillRoundRect(cx - 12, cy - 3, 24, 6, 2, ink);
+  } else if (type == 2) { // Generate: spark / key
+    lcd.drawCircle(cx - 5, cy, 9, ink);
+    lcd.drawCircle(cx - 5, cy, 3, ink);
+    lcd.drawFastHLine(cx + 4, cy, 20, ink);
+    lcd.drawFastVLine(cx + 13, cy, 8, ink);
+    lcd.drawFastVLine(cx + 20, cy, 5, ink);
+    lcd.drawLine(cx + 7, cy - 11, cx + 13, cy - 17, ink);
+    lcd.drawLine(cx + 13, cy - 17, cx + 19, cy - 11, ink);
+    lcd.drawLine(cx + 19, cy - 11, cx + 13, cy - 5, ink);
+    lcd.drawLine(cx + 13, cy - 5, cx + 7, cy - 11, ink);
+  } else { // Settings: gear-like control
+    lcd.drawCircle(cx, cy, 15, ink);
+    lcd.drawCircle(cx, cy, 6, ink);
+    for (int a = 0; a < 8; ++a) {
+      float angle = a * 0.785398f;
+      int x1 = cx + (int)(16 * cosf(angle));
+      int y1 = cy + (int)(16 * sinf(angle));
+      int x2 = cx + (int)(21 * cosf(angle));
+      int y2 = cy + (int)(21 * sinf(angle));
+      lcd.drawLine(x1, y1, x2, y2, ink);
+    }
+  }
+}
+
+void drawHomeTile(int x, int y, const char *label, uint8_t iconType) {
+  lcd.fillRoundRect(x, y, 88, 82, 9, PANEL);
+  lcd.drawRoundRect(x, y, 88, 82, 9, BORDER);
+  drawHomeIcon(iconType, x + 44, y + 29);
+  lcd.setTextDatum(middle_center);
+  lcd.setTextColor(WHITE, PANEL);
+  lcd.setTextSize(1);
+  lcd.drawString(label, x + 44, y + 66);
+}
+
+void drawHomeScreen() {
+  drawHeader("HOME");
+  drawVaultBrand();
+
+  // Four square-style touch tiles in a balanced 2 x 2 layout.
+  drawHomeTile(20, 91, "MY ACCOUNTS", 0);
+  drawHomeTile(132, 91, "ADD ACCOUNT", 1);
+  drawHomeTile(20, 181, "GENERATE", 2);
+  drawHomeTile(132, 181, "SETTINGS", 3);
+
+  lcd.setTextDatum(middle_center);
   lcd.setTextColor(MUTED, BG);
   lcd.setTextSize(1);
   lcd.drawString(aoaActive ? "AOA hotspot active" : (vaultStorageReady ? "Encrypted storage ready" : "Storage unavailable"), 120, 280);
@@ -1989,12 +2049,11 @@ void handlePINTouch(uint16_t x, uint16_t y) {
 }
 
 void handleHomeTouch(uint16_t x, uint16_t y) {
-  // Home page contains only the four primary navigation buttons.
-  // Match touch hitboxes to the actual button rectangles drawn on the home screen.
-  if (x >= 20 && x <= 220 && y >= 96 && y <= 130) {
+  // Hitboxes exactly match the four home tiles.
+  if (x >= 20 && x <= 108 && y >= 91 && y <= 173) {
     currentScreen = MY_ACCOUNTS_SCREEN; lastActivity = millis(); drawAccountsScreen(); return;
   }
-  if (x >= 20 && x <= 220 && y >= 136 && y <= 170) {
+  if (x >= 132 && x <= 220 && y >= 91 && y <= 173) {
     if (!vaultStorageReady) { setStatus("Storage unavailable", 2000); drawHomeScreen(); return; }
     if (!loadVaultAccounts() && vaultFileInvalid) {
       Serial.println("Add Account: existing file invalid; preserved.");
@@ -2009,10 +2068,7 @@ void handleHomeTouch(uint16_t x, uint16_t y) {
     Serial.println("Add Account: editor opened. Optional serial entry: SITE=value / USER=value / PASS=value, one command per line.");
     return;
   }
-  if (x >= 20 && x <= 220 && y >= 216 && y <= 250) {
-    currentScreen = SETTINGS_SCREEN; lastActivity = millis(); drawSettingsScreen(); return;
-  }
-  if (x >= 20 && x <= 220 && y >= 176 && y <= 210) {
+  if (x >= 20 && x <= 108 && y >= 181 && y <= 263) {
     if (!vaultStorageReady) { setStatus("Storage unavailable", 2000); drawHomeScreen(); return; }
     if (!loadVaultAccounts() && vaultFileInvalid) { setStatus("Invalid vault file - preserved", 2500); drawHomeScreen(); return; }
     if (!SD_MMC.exists(VAULT_FILE)) vaultAccountCount = 0;
@@ -2020,6 +2076,9 @@ void handleHomeTouch(uint16_t x, uint16_t y) {
     secureClearGeneratedPassword();
     currentScreen = PASSWORD_MODE_SCREEN; lastActivity = millis(); drawPasswordModeScreen();
     return;
+  }
+  if (x >= 132 && x <= 220 && y >= 181 && y <= 263) {
+    currentScreen = SETTINGS_SCREEN; lastActivity = millis(); drawSettingsScreen(); return;
   }
 }
 
