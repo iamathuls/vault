@@ -1622,14 +1622,66 @@ bool saveVaultPIN(const String &candidate) {
   Serial.printf("PIN config: updated in NVS (%u digits).\\n", (unsigned)candidate.length());
   return true;
 }
+void drawSettingsTile(int x, int y, const char *label, uint8_t iconType, uint16_t fill) {
+  const uint16_t ink = CYAN;
+  lcd.fillRoundRect(x, y, 96, 74, 9, fill);
+  lcd.drawRoundRect(x, y, 96, 74, 9, BORDER);
+  const int cx = x + 48, cy = y + 25;
+
+  if (iconType == 0) { // PIN / shield
+    lcd.drawLine(cx, cy - 17, cx + 14, cy - 11, ink);
+    lcd.drawLine(cx + 14, cy - 11, cx + 12, cy + 5, ink);
+    lcd.drawLine(cx + 12, cy + 5, cx, cy + 16, ink);
+    lcd.drawLine(cx, cy + 16, cx - 12, cy + 5, ink);
+    lcd.drawLine(cx - 12, cy + 5, cx - 14, cy - 11, ink);
+    lcd.drawLine(cx - 14, cy - 11, cx, cy - 17, ink);
+    lcd.drawCircle(cx, cy, 3, ink);
+  } else if (iconType == 1) { // System details / info
+    lcd.drawCircle(cx, cy, 16, ink);
+    lcd.fillCircle(cx, cy - 8, 2, ink);
+    lcd.drawFastVLine(cx, cy - 2, 13, ink);
+  } else if (iconType == 2) { // Bluetooth
+    lcd.drawLine(cx, cy - 17, cx, cy + 17, ink);
+    lcd.drawLine(cx, cy - 17, cx + 12, cy - 6, ink);
+    lcd.drawLine(cx + 12, cy - 6, cx - 10, cy + 10, ink);
+    lcd.drawLine(cx - 10, cy - 10, cx + 12, cy + 6, ink);
+    lcd.drawLine(cx + 12, cy + 6, cx, cy + 17, ink);
+  } else if (iconType == 3) { // Wi-Fi / AOA
+    lcd.drawArc(cx, cy + 9, 17, 17, 225, 315, ink);
+    lcd.drawArc(cx, cy + 9, 11, 11, 225, 315, ink);
+    lcd.drawArc(cx, cy + 9, 5, 5, 225, 315, ink);
+    lcd.fillCircle(cx, cy + 9, 2, ink);
+  } else if (iconType == 4) { // Lock
+    lcd.drawRoundRect(cx - 13, cy - 1, 26, 19, 4, ink);
+    lcd.drawArc(cx, cy - 2, 9, 9, 180, 360, ink);
+    lcd.fillCircle(cx, cy + 7, 2, ink);
+  } else { // Back
+    lcd.drawFastHLine(cx - 15, cy, 27, ink);
+    lcd.drawLine(cx - 15, cy, cx - 5, cy - 10, ink);
+    lcd.drawLine(cx - 15, cy, cx - 5, cy + 10, ink);
+  }
+
+  lcd.setTextDatum(middle_center);
+  lcd.setTextColor(WHITE, fill);
+  lcd.setTextSize(1);
+  lcd.drawString(label, cx, y + 58);
+}
+
 void drawSettingsScreen() {
   drawHeader("SETTINGS");
-  drawButton(20, 52, 200, 32, "Change PIN", PANEL);
-  drawButton(20, 90, 200, 32, "System details", PANEL);
-  drawButton(20, 170, 200, 32, "LOCK VAULT", lcd.color565(120, 35, 40), WHITE);
-  drawButton(20, 208, 200, 32, aoaActive ? "AOA QR" : "AOA", aoaActive ? lcd.color565(110, 70, 20) : lcd.color565(0, 105, 125), WHITE);
-  drawButton(20, 246, 200, 32, "BLUETOOTH OFF", bleKeyboardStarted ? lcd.color565(0, 105, 70) : PANEL, WHITE);
-  drawButton(20, 284, 200, 32, "BACK", PANEL);
+  lcd.setTextDatum(middle_center);
+  lcd.setTextColor(WHITE, BG);
+  lcd.setTextSize(2);
+  lcd.drawString("SETTINGS", 120, 22);
+
+  const uint16_t activeFill = lcd.color565(0, 105, 85);
+  const uint16_t lockFill = lcd.color565(75, 38, 45);
+  drawSettingsTile(16, 45, "CHANGE PIN", 0, PANEL);
+  drawSettingsTile(128, 45, "SYSTEM INFO", 1, PANEL);
+  drawSettingsTile(16, 127, bleKeyboardStarted ? "BT ON" : "BLUETOOTH", 2, bleKeyboardStarted ? activeFill : PANEL);
+  drawSettingsTile(128, 127, aoaActive ? "AOA ON" : "AOA / WIFI", 3, aoaActive ? activeFill : PANEL);
+  drawSettingsTile(16, 209, "LOCK VAULT", 4, lockFill);
+  drawSettingsTile(128, 209, "BACK", 5, PANEL);
 }
 void drawChangePINScreen() {
   drawHeader("CHANGE PIN");
@@ -1675,25 +1727,46 @@ void drawSystemInfoScreen() {
   else lcd.drawString("Credentials: unavailable",12,y);
   drawButton(20,275,200,34,"BACK",PANEL);
 }
-void handleSettingsTouch(uint16_t x,uint16_t y) {
-  if(x<20||x>220)return;
-  if(y>=52&&y<=84){pinOldInput="";pinNewInput="";pinConfirmInput="";pinChangeStep=0;pinPreviewUntil=0;settingsMessage="";currentScreen=CHANGE_PIN_SCREEN;drawChangePINScreen();}
-  else if(y>=90&&y<=122){currentScreen=SYSTEM_INFO_SCREEN;drawSystemInfoScreen();}
-  else if(y>=170&&y<=202){lockVault();return;}
-  else if(y>=208&&y<=240){
-    if(aoaActive){currentScreen=AOA_QR_SCREEN;drawAOAQRScreen();}
-    else startAOA();
-    lastActivity=millis();return;
+void handleSettingsTouch(uint16_t x, uint16_t y) {
+  if (x >= 16 && x <= 112 && y >= 45 && y <= 119) {
+    pinOldInput = ""; pinNewInput = ""; pinConfirmInput = "";
+    pinChangeStep = 0; pinPreviewUntil = 0; settingsMessage = "";
+    currentScreen = CHANGE_PIN_SCREEN; lastActivity = millis();
+    drawChangePINScreen(); return;
   }
-  else if(y>=246&&y<=278){
-    if(bleKeyboardStarted){
-      bleKeyboard.end();bleKeyboardStarted=false;
-      setStatus("Bluetooth turned off",2000);
-      Serial.println("BLE HID stopped by user.");
-    }else setStatus("Bluetooth is already off",1800);
-    lastActivity=millis();drawSettingsScreen();return;
+  if (x >= 128 && x <= 224 && y >= 45 && y <= 119) {
+    currentScreen = SYSTEM_INFO_SCREEN; lastActivity = millis();
+    drawSystemInfoScreen(); return;
   }
-  else if(y>=284&&y<=316){currentScreen=HOME_SCREEN;lastActivity=millis();drawHomeScreen();}
+  if (x >= 16 && x <= 112 && y >= 127 && y <= 201) {
+    if (bleKeyboardStarted) {
+      bleKeyboard.end(); bleKeyboardStarted = false;
+      setStatus("Bluetooth turned off", 2000);
+      Serial.println("BLE HID stopped from Settings.");
+    } else {
+      bleKeyboard.begin(); bleKeyboardStarted = true;
+      setStatus("Bluetooth on - pair your phone", 2200);
+      Serial.println("BLE HID started from Settings.");
+    }
+    lastActivity = millis(); drawSettingsScreen(); return;
+  }
+  if (x >= 128 && x <= 224 && y >= 127 && y <= 201) {
+    if (aoaActive) {
+      stopAOA();
+      currentScreen = SETTINGS_SCREEN;
+      drawSettingsScreen();
+    } else {
+      startAOA(); // Starts hotspot and opens the AOA QR/PIN screen.
+    }
+    lastActivity = millis(); return;
+  }
+  if (x >= 16 && x <= 112 && y >= 209 && y <= 283) {
+    lockVault(); return;
+  }
+  if (x >= 128 && x <= 224 && y >= 209 && y <= 283) {
+    currentScreen = HOME_SCREEN; lastActivity = millis();
+    drawHomeScreen(); return;
+  }
 }
 void handleChangePINTouch(uint16_t x,uint16_t y) {
   String *v=pinChangeStep==0?&pinOldInput:(pinChangeStep==1?&pinNewInput:&pinConfirmInput);
