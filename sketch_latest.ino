@@ -1491,11 +1491,6 @@ void handleSettingsTouch(uint16_t x,uint16_t y) {
   if(x<20||x>220)return;
   if(y>=52&&y<=84){pinOldInput="";pinNewInput="";pinConfirmInput="";pinChangeStep=0;pinPreviewUntil=0;settingsMessage="";currentScreen=CHANGE_PIN_SCREEN;drawChangePINScreen();}
   else if(y>=90&&y<=122){currentScreen=SYSTEM_INFO_SCREEN;drawSystemInfoScreen();}
-  else if(y>=128&&y<=160){
-    if(!fingerprintReady){setStatus("Fingerprint sensor unavailable",2200);drawSettingsScreen();return;}
-    fingerprintSelectedSlot=1; fingerprintMgmtMessage=""; refreshFingerprintManagementData();
-    currentScreen=FINGERPRINT_MGMT_SCREEN; lastActivity=millis(); drawFingerprintManagementScreen();
-  }
   else if(y>=170&&y<=202){lockVault();return;}
   else if(y>=208&&y<=240){
     if(aoaActive){currentScreen=AOA_QR_SCREEN;drawAOAQRScreen();}
@@ -2371,7 +2366,7 @@ void setup() {
   lastActivity = millis();
 
   if (touchAvailable) {
-    currentScreen = FINGERPRINT_SCREEN;
+    currentScreen = PIN_SCREEN;
     drawPINScreen();
   } else {
     lcd.fillScreen(BG);
@@ -2472,8 +2467,6 @@ void loop() {
     statusMessage = "";
 
     if (currentScreen == PIN_SCREEN) {
-      drawFingerprintScreen();
-    } else if (currentScreen == PIN_SCREEN) {
       drawPINScreen();
     } else if (currentScreen == ACCOUNT_DETAIL_SCREEN) {
       drawAccountDetailScreen();
