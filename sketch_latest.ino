@@ -279,6 +279,13 @@ uint32_t lastActivity = 0;
 bool touchAvailable = false;
 bool touchDown = false;
 
+// Home-screen pull-down Quick Settings drawer.
+bool quickDrawerOpen = false;
+bool quickSwipeTracking = false;
+bool quickSliderDragging = false;
+uint16_t quickSwipeStartY = 0;
+uint8_t screenBrightness = 255;
+
 
 // ----- Colours -----
 
@@ -289,6 +296,8 @@ uint16_t CYAN, RED, GREEN, BORDER;
 
 void drawPINScreen();
 void drawHomeScreen();
+void drawQuickSettingsDrawer();
+void handleQuickSettingsTouch(uint16_t x, uint16_t y);
 void drawSettingsScreen();
 void drawChangePINScreen();
 void drawSystemInfoScreen();
@@ -1434,6 +1443,93 @@ void drawHomeTile(int x, int y, const char *label, uint8_t iconType) {
   lcd.drawString(label, x + 44, y + 66);
 }
 
+
+void drawQuickSettingsDrawer() {
+  // Draw over the home screen without changing the current screen.
+  lcd.fillRoundRect(6, 7, 228, 160, 10, PANEL);
+  lcd.drawRoundRect(6, 7, 228, 160, 10, BORDER);
+  lcd.fillRoundRect(105, 13, 30, 3, 2, MUTED);
+
+  const uint16_t onFill = lcd.color565(0, 105, 85);
+  const uint16_t offFill = lcd.color565(48, 61, 78);
+  const uint16_t btFill = bleKeyboardStarted ? onFill : offFill;
+  const uint16_t wifiFill = (WiFi.getMode() != WIFI_OFF) ? onFill : offFill;
+
+  lcd.fillRoundRect(16, 31, 96, 49, 7, btFill);
+  lcd.drawRoundRect(16, 31, 96, 49, 7, BORDER);
+  lcd.setTextDatum(middle_center);
+  lcd.setTextColor(WHITE, btFill);
+  lcd.setTextSize(2);
+  lcd.drawString("BT", 64, 48);
+  lcd.setTextSize(1);
+  lcd.drawString(bleKeyboardStarted ? "ON" : "OFF", 64, 67);
+
+  lcd.fillRoundRect(128, 31, 96, 49, 7, wifiFill);
+  lcd.drawRoundRect(128, 31, 96, 49, 7, BORDER);
+  lcd.setTextSize(2);
+  lcd.drawString("Wi-Fi", 176, 48);
+  lcd.setTextSize(1);
+  lcd.drawString(WiFi.getMode() != WIFI_OFF ? "ON" : "OFF", 176, 67);
+
+  lcd.setTextColor(WHITE, PANEL);
+  lcd.setTextSize(1);
+  lcd.drawString("SCREEN BRIGHTNESS", 120, 96);
+  lcd.fillRoundRect(24, 116, 192, 9, 4, BG);
+  int knobX = 28 + ((int)screenBrightness * 184) / 255;
+  lcd.fillRoundRect(24, 116, knobX - 24, 9, 4, CYAN);
+  lcd.fillCircle(knobX, 120, 7, WHITE);
+  lcd.drawCircle(knobX, 120, 7, CYAN);
+  char pct[8];
+  snprintf(pct, sizeof(pct), "%u%%", (unsigned)(screenBrightness * 100U / 255U));
+  lcd.setTextColor(MUTED, PANEL);
+  lcd.drawString(pct, 120, 145);
+}
+
+void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
+  if (y >= 31 && y <= 80) {
+    if (x >= 16 && x <= 112) {
+      if (bleKeyboardStarted) {
+        bleKeyboard.end();
+        bleKeyboardStarted = false;
+        setStatus("Bluetooth turned off", 1800);
+      } else {
+        bleKeyboard.begin();
+        bleKeyboardStarted = true;
+        setStatus("Bluetooth on - pair your phone", 2200);
+      }
+      drawQuickSettingsDrawer();
+      return;
+    }
+    if (x >= 128 && x <= 224) {
+      if (WiFi.getMode() != WIFI_OFF) {
+        if (aoaActive) stopAOA();
+        else WiFi.mode(WIFI_OFF);
+        setStatus("Wi-Fi turned off", 1800);
+      } else {
+        WiFi.mode(WIFI_STA);
+        setStatus("Wi-Fi radio enabled", 1800);
+      }
+      drawQuickSettingsDrawer();
+      return;
+    }
+  }
+
+  if (y >= 108 && y <= 134) {
+    quickSliderDragging = true;
+    int clampedX = constrain((int)x, 28, 212);
+    screenBrightness = (uint8_t)map(clampedX, 28, 212, 0, 255);
+    lcd.setBrightness(screenBrightness);
+    drawQuickSettingsDrawer();
+    return;
+  }
+
+  if (y > 150 || y < 25) {
+    quickDrawerOpen = false;
+    quickSliderDragging = false;
+    drawHomeScreen();
+  }
+}
+
 void drawHomeScreen() {
   drawHeader("HOME");
   drawVaultBrand();
@@ -2367,6 +2463,7 @@ void setup() {
 
   pinMode(TFT_BL, OUTPUT);
   digitalWrite(TFT_BL, HIGH);
+  screenBrightness = 255;
 
   pinMode(TOUCH_RST, OUTPUT);
   digitalWrite(TOUCH_RST, LOW);
@@ -2382,7 +2479,7 @@ void setup() {
   lcd.init();
   lcd.setRotation(0);
   lcd.setColorDepth(16);
-  lcd.setBrightness(255);
+  lcd.setBrightness(screenBrightness);
 
   // Credential-management routes are protected by master-PIN authorization.
   aoaServer.on("/", HTTP_GET, handleAOARoot);
@@ -2468,12 +2565,37 @@ void loop() {
   uint16_t x, y;
   bool touching = readTouch(x, y);
 
+  // Track a downward swipe beginning at the top edge of the home screen.
+  if (touching && !touchDown && currentScreen == HOME_SCREEN && y <= 24) {
+    quickSwipeTracking = true;
+    quickSwipeStartY = y;
+  }
+  if (touching && quickSwipeTracking && currentScreen == HOME_SCREEN &&
+      !quickDrawerOpen && y >= quickSwipeStartY + 38) {
+    quickDrawerOpen = true;
+    quickSwipeTracking = false;
+    quickSliderDragging = false;
+    drawQuickSettingsDrawer();
+  }
+
+  // While the drawer is open, keep the brightness slider responsive during a drag.
+  if (touching && quickDrawerOpen && quickSliderDragging) {
+    int clampedX = constrain((int)x, 28, 212);
+    screenBrightness = (uint8_t)map(clampedX, 28, 212, 0, 255);
+    lcd.setBrightness(screenBrightness);
+    drawQuickSettingsDrawer();
+  }
+
   // Process only the start of each touch.
   if (touching && !touchDown) {
     touchDown = true;
     lastActivity = millis();
 
-    if (currentScreen == PIN_SCREEN) {
+    if (currentScreen == HOME_SCREEN && quickDrawerOpen) {
+      handleQuickSettingsTouch(x, y);
+    } else if (currentScreen == HOME_SCREEN && quickSwipeTracking) {
+      // The initiating pull-down gesture is reserved for opening the drawer.
+    } else if (currentScreen == PIN_SCREEN) {
       handlePINTouch(x, y);
     } else if (currentScreen == MY_ACCOUNTS_SCREEN) {
       handleAccountsTouch(x, y);
@@ -2502,6 +2624,8 @@ void loop() {
     }
   } else if (!touching) {
     touchDown = false;
+    quickSwipeTracking = false;
+    quickSliderDragging = false;
   }
 
   // Refresh expired messages.
