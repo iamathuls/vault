@@ -2101,6 +2101,29 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
       lcd.fillCircle(cx+5,cy-5,2,ink); lcd.fillCircle(cx-5,cy+5,2,ink); break;
     case 11: // enabled check
       lcd.drawLine(cx-11,cy,cx-3,cy+8,ink); lcd.drawLine(cx-3,cy+8,cx+12,cy-9,ink); break;
+    case 13: // previous page
+      lcd.drawLine(cx+9,cy,cx-8,cy,ink); lcd.drawLine(cx-8,cy,cx,cy-8,ink); lcd.drawLine(cx-8,cy,cx,cy+8,ink); break;
+    case 14: // next page
+      lcd.drawLine(cx-9,cy,cx+8,cy,ink); lcd.drawLine(cx+8,cy,cx,cy-8,ink); lcd.drawLine(cx+8,cy,cx,cy+8,ink); break;
+    case 15: // add account
+      lcd.drawLine(cx-11,cy,cx+11,cy,ink); lcd.drawLine(cx,cy-11,cx,cy+11,ink); break;
+    case 16: // show password - eye
+    case 17: { // hide password - eye with slash
+      lcd.drawLine(cx-13,cy,cx-6,cy-7,ink); lcd.drawLine(cx-6,cy-7,cx+6,cy-7,ink);
+      lcd.drawLine(cx+6,cy-7,cx+13,cy,ink); lcd.drawLine(cx+13,cy,cx+6,cy+7,ink);
+      lcd.drawLine(cx+6,cy+7,cx-6,cy+7,ink); lcd.drawLine(cx-6,cy+7,cx-13,cy,ink);
+      lcd.drawCircle(cx,cy,3,ink);
+      if(type==17) lcd.drawLine(cx-13,cy+12,cx+13,cy-12,ink);
+      break;
+    }
+    case 18: // edit pencil
+      lcd.drawLine(cx-9,cy+9,cx+8,cy-8,ink); lcd.drawLine(cx-12,cy+12,cx-9,cy+9,ink);
+      lcd.drawLine(cx-12,cy+12,cx-7,cy+11,ink); lcd.drawLine(cx+5,cy-11,cx+10,cy-6,ink); break;
+    case 19: // delete bin
+      lcd.drawRect(cx-8,cy-7,16,18,ink); lcd.drawLine(cx-11,cy-10,cx+11,cy-10,ink);
+      lcd.drawLine(cx-4,cy-13,cx+4,cy-13,ink); lcd.drawLine(cx-3,cy-3,cx-3,cy+7,ink);
+      lcd.drawLine(cx+3,cy-3,cx+3,cy+7,ink); break;
+
   }
   if (caption) {
     lcd.setTextDatum(middle_center);
@@ -2213,42 +2236,35 @@ void drawAccountsScreen() {
   drawHeader("MY ACCOUNTS");
   if (!vaultStorageReady) {
     lcd.setTextDatum(middle_center); lcd.setTextColor(RED, BG); lcd.setTextSize(1);
-    lcd.drawString("microSD storage unavailable", 120, 110);
+    lcd.drawString("microSD storage unavailable", 120, 125);
   } else if (!loadVaultAccounts()) {
     lcd.setTextDatum(middle_center); lcd.setTextSize(1);
     lcd.setTextColor(vaultFileInvalid ? RED : MUTED, BG);
-    lcd.drawString(vaultFileInvalid ? "Stored file invalid - preserved" : "No accounts saved yet", 120, 100);
+    lcd.drawString(vaultFileInvalid ? "Stored file invalid - preserved" : "No accounts saved yet", 120, 112);
     lcd.setTextColor(MUTED, BG);
-    lcd.drawString("Tap Add Account from home", 120, 122);
+    lcd.drawString("Add an account to get started", 120, 135);
   } else {
-    lcd.setTextDatum(middle_left);
-    lcd.setTextSize(1);
-    lcd.setTextColor(MUTED, BG);
-    lcd.drawString("Select an account", 14, 53);
     const uint8_t pageCount = (vaultAccountCount + ACCOUNTS_PER_PAGE - 1) / ACCOUNTS_PER_PAGE;
     if (accountsPage >= pageCount && pageCount > 0) accountsPage = pageCount - 1;
     const uint16_t first = accountsPage * ACCOUNTS_PER_PAGE;
     const uint16_t last = min((uint16_t)vaultAccountCount, (uint16_t)(first + ACCOUNTS_PER_PAGE));
     for (uint16_t i = first; i < last; i++) {
-      int y = 60 + (i - first) * 27;
+      int y = 48 + (i - first) * 27;
       lcd.fillRoundRect(12, y, 216, 24, 5, PANEL);
       lcd.drawRoundRect(12, y, 216, 24, 5, BORDER);
       lcd.setTextColor(WHITE, PANEL);
-      lcd.setTextDatum(middle_left);
+      lcd.setTextDatum(middle_left); lcd.setTextSize(1);
       String label = String(i + 1) + ". " + vaultAccounts[i].site;
       if (label.length() > 25) label = label.substring(0, 24) + "…";
       lcd.drawString(label, 20, y + 12);
     }
-    // Page controls keep every saved account reachable on the 240x320 display.
-    drawButton(12, 252, 70, 22, "PREV", PANEL);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(MUTED, BG);
-    lcd.setTextSize(1);
-    lcd.drawString(String(accountsPage + 1) + "/" + String(max((uint8_t)1, pageCount)), 120, 263);
-    drawButton(158, 252, 70, 22, "NEXT", PANEL);
+    drawPasswordIconButton(30, 242, 38, 29, 13, PANEL);
+    lcd.setTextDatum(middle_center); lcd.setTextColor(MUTED, BG); lcd.setTextSize(1);
+    lcd.drawString(String(accountsPage + 1) + "/" + String(max((uint8_t)1, pageCount)), 120, 256);
+    drawPasswordIconButton(172, 242, 38, 29, 14, PANEL);
   }
-  drawButton(12, 278, 102, 32, "BACK", PANEL);
-  drawButton(126, 278, 102, 32, "ADD NEW", lcd.color565(0, 105, 125));
+  drawPasswordIconButton(67, 278, 46, 34, 2, PANEL);
+  drawPasswordIconButton(127, 278, 46, 34, 15, lcd.color565(0, 105, 125));
 }
 
 void drawAccountDetailScreen() {
@@ -2258,48 +2274,40 @@ void drawAccountDetailScreen() {
     lcd.drawString("No account selected", 120, 110);
   } else {
     VaultAccount &a = vaultAccounts[selectedAccount];
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(CYAN, BG); lcd.setTextSize(2);
+    lcd.setTextDatum(middle_center); lcd.setTextColor(CYAN, BG); lcd.setTextSize(2);
     String site = a.site;
     if (site.length() > 18) site = site.substring(0, 17) + "…";
-    lcd.drawString(site, 120, 58);
+    lcd.drawString(site, 120, 52);
 
-    // Keep credential text in a fixed left-aligned area. The P buttons sit
-    // separately at the right and cannot push or clip the first characters.
-    lcd.setTextDatum(middle_left);
-    lcd.setTextColor(MUTED, BG); lcd.setTextSize(1);
-    lcd.drawString("USERNAME", 12, 91);
-    lcd.setTextColor(WHITE, BG); lcd.setTextSize(1);
+    lcd.setTextDatum(middle_left); lcd.setTextColor(MUTED, BG); lcd.setTextSize(1);
+    lcd.drawString("USERNAME", 12, 79);
+    lcd.setTextColor(WHITE, BG);
     String user = a.user;
-    while (user.length() > 0 && lcd.textWidth(user) > 168) user.remove(user.length() - 1);
-    lcd.fillRect(10, 96, 174, 22, BG);
-    lcd.drawString(user, 12, 106);
+    while (user.length() > 0 && lcd.textWidth(user) > 158) user.remove(user.length() - 1);
+    lcd.fillRect(10, 85, 170, 25, BG);
+    lcd.drawString(user, 12, 98);
+    drawPasswordIconButton(188, 83, 38, 30, 3, lcd.color565(0, 105, 70));
 
-    lcd.setTextColor(MUTED, BG); lcd.setTextSize(1);
-    lcd.drawString(passwordVisible ? "PASSWORD (VISIBLE)" : "PASSWORD (HIDDEN)", 12, 130);
+    lcd.setTextColor(MUTED, BG);
+    lcd.drawString(passwordVisible ? "PASSWORD" : "PASSWORD (HIDDEN)", 12, 123);
     lcd.setTextColor(WHITE, BG); lcd.setTextSize(2);
     String pass = passwordVisible ? a.password : String("****************");
-    while (pass.length() > 0 && lcd.textWidth(pass) > 168) pass.remove(pass.length() - 1);
-    lcd.fillRect(10, 140, 174, 22, BG);
-    lcd.drawString(pass, 12, 150);
+    while (pass.length() > 0 && lcd.textWidth(pass) > 158) pass.remove(pass.length() - 1);
+    lcd.fillRect(10, 130, 170, 27, BG);
+    lcd.drawString(pass, 12, 143);
+    drawPasswordIconButton(188, 128, 38, 30, 3, lcd.color565(0, 105, 70));
 
-    //drawButton(190, 85, 38, 29, "P", PANEL);
-    drawButton(190, 85, 38, 29, "P", lcd.color565(0, 105, 70));
-    drawButton(190, 129, 38, 29, "P", lcd.color565(0, 105, 70));
-    drawButton(12, 165, 134, 31, passwordVisible ? "HIDE PASS" : "SHOW PASS", PANEL);
-    drawButton(154, 165, 70, 31, "EDIT", PANEL);
-    drawButton(12, 207, 104, 31, "DELETE", lcd.color565(120, 35, 40), WHITE);
-    drawButton(124, 207, 104, 31, "BT", bleKeyboardStarted ? lcd.color565(0, 105, 70) : PANEL, WHITE);
+    drawPasswordIconButton(12, 174, 48, 43, passwordVisible ? 17 : 16, PANEL);
+    drawPasswordIconButton(68, 174, 48, 43, 18, PANEL);
+    drawPasswordIconButton(124, 174, 48, 43, 19, lcd.color565(120, 35, 40));
+    drawPasswordIconButton(180, 174, 48, 43, 7, bleKeyboardStarted ? lcd.color565(0, 105, 70) : PANEL);
+
     if (statusMessage.length() > 0 && (int32_t)(millis() - statusUntil) < 0) {
-      lcd.setTextDatum(middle_center);
-      lcd.setTextColor(GREEN, BG);
-      lcd.setTextSize(1);
-      lcd.drawString(statusMessage, 120, 253);
+      lcd.setTextDatum(middle_center); lcd.setTextColor(GREEN, BG); lcd.setTextSize(1);
+      lcd.drawString(statusMessage, 120, 238);
     }
-    lcd.setTextDatum(middle_center); lcd.setTextColor(MUTED, BG); lcd.setTextSize(1);
-    //lcd.drawString("Focus a field on your phone, then tap P", 120, 250);
   }
-  drawButton(20, 272, 200, 35, "BACK TO LIST", PANEL);
+  drawPasswordIconButton(99, 270, 42, 38, 2, PANEL);
 }
 
 void pasteCredentialOverBLE(const String &credential, const char *label) {
@@ -2551,93 +2559,69 @@ void handleHomeTouch(uint16_t x, uint16_t y) {
 }
 
 void handleAccountsTouch(uint16_t x, uint16_t y) {
-  if (y >= 278 && y <= 312) {
+  if (y >= 278 && y <= 316) {
     if (x < 120) { currentScreen = HOME_SCREEN; drawHomeScreen(); }
     else { editSite = ""; editUser = ""; editPassword = ""; editField = 0; editingExistingAccount = false; keyboardShift = false; keyboardSymbols = false; currentScreen = ADD_ACCOUNT_SCREEN; drawAddAccountScreen(); }
     lastActivity = millis(); return;
   }
-
-  if (y >= 252 && y <= 274) {
+  if (y >= 242 && y <= 273) {
     const uint8_t pageCount = (vaultAccountCount + ACCOUNTS_PER_PAGE - 1) / ACCOUNTS_PER_PAGE;
-    if (x < 90 && accountsPage > 0) {
-      accountsPage--;
-      drawAccountsScreen();
-    } else if (x >= 150 && accountsPage + 1 < pageCount) {
-      accountsPage++;
-      drawAccountsScreen();
-    }
-    lastActivity = millis();
-    return;
+    if (x < 90 && accountsPage > 0) accountsPage--;
+    else if (x >= 150 && accountsPage + 1 < pageCount) accountsPage++;
+    drawAccountsScreen(); lastActivity = millis(); return;
   }
-
-  if (x >= 12 && x <= 228 && y >= 60 && y < 249) {
-    int row = (y - 60) / 27;
+  if (x >= 12 && x <= 228 && y >= 48 && y < 237) {
+    int row = (y - 48) / 27;
     int idx = accountsPage * ACCOUNTS_PER_PAGE + row;
     if (row >= 0 && row < ACCOUNTS_PER_PAGE &&
         idx >= 0 && idx < vaultAccountCount && idx < MAX_ACCOUNTS) {
-      selectedAccount = idx;
-      passwordVisible = false;
-      currentScreen = ACCOUNT_DETAIL_SCREEN;
-      lastActivity = millis();
+      selectedAccount = idx; passwordVisible = false;
+      currentScreen = ACCOUNT_DETAIL_SCREEN; lastActivity = millis();
       drawAccountDetailScreen();
     }
   }
 }
 
 void handleAccountDetailTouch(uint16_t x, uint16_t y) {
-  if (y >= 272 && y <= 310) {
+  if (y >= 270 && y <= 312) {
     passwordVisible = false;
     currentScreen = MY_ACCOUNTS_SCREEN; lastActivity = millis(); drawAccountsScreen(); return;
   }
   if (selectedAccount < 0 || selectedAccount >= vaultAccountCount) return;
 
-  // BLE HID paste buttons: tap P after focusing the target field on the phone.
-  if (x >= 190 && x <= 228 && y >= 85 && y <= 114) {
-    pasteCredentialOverBLE(vaultAccounts[selectedAccount].user, "username");
-    return;
+  // Clipboard icons beside each field send that credential over BLE HID.
+  if (x >= 188 && x <= 228 && y >= 83 && y <= 113) {
+    pasteCredentialOverBLE(vaultAccounts[selectedAccount].user, "username"); return;
   }
-  if (x >= 190 && x <= 228 && y >= 129 && y <= 158) {
-    pasteCredentialOverBLE(vaultAccounts[selectedAccount].password, "password");
-    return;
+  if (x >= 188 && x <= 228 && y >= 128 && y <= 159) {
+    pasteCredentialOverBLE(vaultAccounts[selectedAccount].password, "password"); return;
   }
-
-  if (y >= 165 && y <= 198) {
-    if (x < 120) passwordVisible = !passwordVisible;
-    else {
+  if (y >= 174 && y <= 220) {
+    if (x < 64) {
+      passwordVisible = !passwordVisible;
+      lastActivity = millis(); drawAccountDetailScreen(); return;
+    }
+    if (x < 120) {
       editSite = vaultAccounts[selectedAccount].site;
       editUser = vaultAccounts[selectedAccount].user;
       editPassword = vaultAccounts[selectedAccount].password;
       editField = 0; keyboardShift = false; keyboardSymbols = false;
-      editingExistingAccount = true;
-      currentScreen = ADD_ACCOUNT_SCREEN;
+      editingExistingAccount = true; currentScreen = ADD_ACCOUNT_SCREEN;
       drawAddAccountScreen();
       Serial.println("Edit Account: editor opened; save replaces the selected record.");
       return;
     }
-    lastActivity = millis(); drawAccountDetailScreen(); return;
-  }
-  if (y >= 207 && y <= 240) {
-    if (x < 120) {
-      currentScreen = DELETE_CONFIRM_SCREEN;
-      lastActivity = millis();
-      drawDeleteConfirmScreen();
-      return;
+    if (x < 176) {
+      currentScreen = DELETE_CONFIRM_SCREEN; lastActivity = millis();
+      drawDeleteConfirmScreen(); return;
     }
-
-    // Enable BLE HID from account details; disabling is available on Vault Home.
     if (!bleKeyboardStarted) {
-      bleKeyboard.begin();
-      bleKeyboardStarted = true;
+      bleKeyboard.begin(); bleKeyboardStarted = true;
       Serial.println("BLE HID keyboard started from Account Details.");
       setStatus("Bluetooth on - pair your phone", 2800);
-    } else if (bleKeyboard.isConnected()) {
-      setStatus("Bluetooth connected", 1800);
-    } else {
-      setStatus("Bluetooth on - pair your phone", 2400);
-    }
-    lastActivity = millis();
-    drawAccountDetailScreen();
-    return;
+    } else if (bleKeyboard.isConnected()) setStatus("Bluetooth connected", 1800);
+    else setStatus("Bluetooth on - pair your phone", 2400);
+    lastActivity = millis(); drawAccountDetailScreen(); return;
   }
 }
 
