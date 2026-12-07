@@ -1839,6 +1839,86 @@ void drawSystemInfoScreen() {
   lcd.drawLine(112,289,119,296,WHITE);
 }
 
+void handleSettingsTouch(uint16_t x, uint16_t y) {
+  if (x >= 16 && x <= 112 && y >= 45 && y <= 119) {
+    pinOldInput = ""; pinNewInput = ""; pinConfirmInput = "";
+    pinChangeStep = 0; pinPreviewUntil = 0; settingsMessage = "";
+    currentScreen = CHANGE_PIN_SCREEN; lastActivity = millis();
+    drawChangePINScreen(); return;
+  }
+  if (x >= 128 && x <= 224 && y >= 45 && y <= 119) {
+    currentScreen = SYSTEM_INFO_SCREEN; lastActivity = millis();
+    drawSystemInfoScreen(); return;
+  }
+  if (x >= 16 && x <= 112 && y >= 127 && y <= 201) {
+    if (bleKeyboardStarted) {
+      bleKeyboard.end(); bleKeyboardStarted = false;
+      setStatus("Bluetooth turned off", 2000);
+      Serial.println("BLE HID stopped from Settings.");
+    } else {
+      bleKeyboard.begin(); bleKeyboardStarted = true;
+      setStatus("Bluetooth on - pair your phone", 2200);
+      Serial.println("BLE HID started from Settings.");
+    }
+    lastActivity = millis(); drawSettingsScreen(); return;
+  }
+  if (x >= 128 && x <= 224 && y >= 127 && y <= 201) {
+    if (aoaActive) {
+      stopAOA();
+      currentScreen = SETTINGS_SCREEN;
+      drawSettingsScreen();
+    } else {
+      startAOA(); // Starts hotspot and opens the AOA QR/PIN screen.
+    }
+    lastActivity = millis(); return;
+  }
+  if (x >= 16 && x <= 112 && y >= 209 && y <= 283) {
+    lockVault(); return;
+  }
+  if (x >= 128 && x <= 224 && y >= 209 && y <= 283) {
+    currentScreen = HOME_SCREEN; lastActivity = millis();
+    drawHomeScreen(); return;
+  }
+}
+
+void handleChangePINTouch(uint16_t x,uint16_t y) {
+  // Cancel (X) returns to Settings without changing the stored PIN.
+  if (y >= 265 && y <= 301 && x >= 20 && x <= 112) {
+    pinOldInput = ""; pinNewInput = ""; pinConfirmInput = "";
+    pinChangeStep = 0; pinPreviewUntil = 0; settingsMessage = "";
+    currentScreen = SETTINGS_SCREEN;
+    lastActivity = millis();
+    drawSettingsScreen();
+    return;
+  }
+
+  String *v=pinChangeStep==0?&pinOldInput:(pinChangeStep==1?&pinNewInput:&pinConfirmInput);
+  int col=x<76?0:(x<148?1:(x<=220?2:-1));
+  int row=y<149?0:(y<184?1:(y<219?2:(y<254?3:-1)));
+  if(col>=0&&row>=0){
+    bool digitAdded = false;
+    if(row<3){const char d[3][3]={{'1','2','3'},{'4','5','6'},{'7','8','9'}};if(v->length()<4){*v+=d[row][col];digitAdded=true;}}
+    else if(col==0){*v="";pinPreviewUntil=0;}
+    else if(col==1&&v->length()<4){*v+='0';digitAdded=true;}
+    else if(col==2&&v->length()){v->remove(v->length()-1);pinPreviewUntil=0;}
+    if(digitAdded)pinPreviewUntil=millis()+PIN_PREVIEW_MS;
+    settingsMessage = "";
+    drawChangePINScreen();return;
+  }
+
+  // Continue (▶) validates the current step or saves the confirmed PIN.
+  if(y>=265&&y<=301&&x>=128&&x<=220){
+    pinPreviewUntil=0;
+    if(v->length()!=4)settingsMessage="Enter exactly 4 digits";
+    else if(pinChangeStep==0){if(!verifyVaultPIN(pinOldInput))settingsMessage="Current PIN is incorrect";else{pinChangeStep=1;settingsMessage="";}}
+    else if(pinChangeStep==1){pinChangeStep=2;settingsMessage="";}
+    else if(pinNewInput!=pinConfirmInput){pinChangeStep=1;pinConfirmInput="";settingsMessage="PINs do not match";}
+    else if(saveVaultPIN(pinNewInput)){pinOldInput="";pinNewInput="";pinConfirmInput="";pinChangeStep=0;currentScreen=SETTINGS_SCREEN;drawSettingsScreen();setStatus("PIN updated",2000);return;}
+    else settingsMessage="Could not save PIN";
+    drawChangePINScreen();
+  }
+}
+
 void handleSystemInfoTouch(uint16_t x,uint16_t y) {
   if (x >= 95 && x <= 145 && y >= 267 && y <= 311) {
     currentScreen = SETTINGS_SCREEN;
