@@ -2573,8 +2573,9 @@ void loop() {
   uint16_t x, y;
   bool touching = readTouch(x, y);
 
-  // Track a downward swipe beginning at the top edge of the home screen.
-  if (touching && !touchDown && currentScreen == HOME_SCREEN && y <= 24) {
+  // Track a downward swipe beginning anywhere in the upper half of the home screen.
+  // On the 240x320 display, y <= 160 is the swipe-start zone.
+  if (touching && !touchDown && currentScreen == HOME_SCREEN && y <= 160) {
     quickSwipeTracking = true;
     quickSwipeStartY = y;
   }
