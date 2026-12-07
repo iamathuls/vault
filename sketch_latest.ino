@@ -2027,6 +2027,23 @@ void drawBluetoothGlyph(int cx, int cy, uint16_t color, bool bold = true) {
   }
 }
 
+// Crisp circular refresh icon for the 240x320 TFT.
+void drawRefreshIcon(int cx, int cy, uint16_t color) {
+  const int r = 11;
+  for (int t = 0; t < 2; ++t) {
+    lcd.drawArc(cx, cy, r - t, r - 2 - t, 35.0f, 320.0f, color);
+  }
+
+  const int ax = cx + 8;
+  const int ay = cy - 7;
+  lcd.fillTriangle(
+    ax + 5, ay - 2,
+    ax - 2, ay - 6,
+    ax - 1, ay + 3,
+    color
+  );
+}
+
 // Small vector-only controls used by the password generator screens.
 void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
                             uint16_t fill, const char *caption = nullptr) {
@@ -2053,23 +2070,9 @@ void drawPasswordIconButton(int x, int y, int w, int h, uint8_t type,
     case 4: // save
       lcd.drawRoundRect(cx-12,cy-12,24,24,2,ink); lcd.drawRect(cx-7,cy-12,14,8,ink);
       lcd.drawRect(cx-7,cy+2,14,10,ink); break;
-    case 5: { // Regenerate: clean segmented circular-arrow glyph
-      // Draw the ring as connected straight segments rather than drawArc(),
-      // whose end caps can look detached at this small icon size.
-      const int px[10] = { cx+5, cx, cx-7, cx-11, cx-11,
-                           cx-7, cx, cx+7, cx+11, cx+11 };
-      const int py[10] = { cy-10, cy-12, cy-9, cy-3, cy+4,
-                           cy+10, cy+12, cy+9, cy+3, cy-3 };
-      for (int i = 0; i < 9; ++i) {
-        lcd.drawLine(px[i], py[i], px[i+1], py[i+1], ink);
-        lcd.drawLine(px[i]+1, py[i], px[i+1]+1, py[i+1], ink);
-      }
-      // Arrowhead joins the open end at the upper-right of the ring.
-      lcd.drawLine(cx+11, cy-3, cx+7, cy-12, ink);
-      lcd.drawLine(cx+7, cy-12, cx+2, cy-5, ink);
-      lcd.drawLine(cx+7, cy-12, cx+15, cy-11, ink);
+    case 5: // regenerate / refresh
+      drawRefreshIcon(cx, cy, ink);
       break;
-    }
     case 6: // cancel / off
     case 12:
       lcd.drawLine(cx-10,cy-10,cx+10,cy+10,ink); lcd.drawLine(cx+10,cy-10,cx-10,cy+10,ink); break;
