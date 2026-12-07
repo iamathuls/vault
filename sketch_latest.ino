@@ -281,6 +281,8 @@ bool touchDown = false;
 
 // Home-screen pull-down Quick Settings drawer.
 bool quickDrawerOpen = false;
+uint32_t quickDrawerOpenedAt = 0;
+const uint32_t QUICK_DRAWER_TIMEOUT_MS = 10000;
 bool quickSwipeTracking = false;
 bool quickSliderDragging = false;
 uint16_t quickSwipeStartX = 0;
@@ -991,7 +993,7 @@ void drawBatteryIndicator() {
   } else {
     barColour = lcd.color565(255, 145, 35); // Orange: 20-70%
   }
-  lcd.fillRoundRect(24, 190, 192, 4, 2, barColour);
+  lcd.fillRoundRect(24, 139, 192, 4, 2, barColour);
 }
 
 void drawHeaderClock() {
@@ -1455,8 +1457,8 @@ void setScreenBrightness(uint8_t brightness) {
 
 void drawQuickSettingsDrawer() {
   // Draw over the home screen without changing the current screen.
-  lcd.fillRoundRect(6, 7, 228, 204, 10, PANEL);
-  lcd.drawRoundRect(6, 7, 228, 204, 10, BORDER);
+  lcd.fillRoundRect(6, 7, 228, 158, 10, PANEL);
+  lcd.drawRoundRect(6, 7, 228, 158, 10, BORDER);
   lcd.fillRoundRect(105, 13, 30, 3, 2, MUTED);
 
   const uint16_t onFill = lcd.color565(0, 105, 85);
@@ -1465,32 +1467,53 @@ void drawQuickSettingsDrawer() {
   const uint16_t btFill = bleKeyboardStarted ? onFill : offFill;
   const uint16_t wifiFill = aoaActive ? onFill : offFill;
 
-  lcd.fillRoundRect(16, 31, 96, 49, 7, btFill);
-  lcd.drawRoundRect(16, 31, 96, 49, 7, BORDER);
+  // Three compact icon-only controls in one row. Only active controls are green.
+  const int tileY = 25, tileW = 58, tileH = 42;
+  const int btX = 23, wifiX = 91, powerX = 159;
+  lcd.fillRoundRect(btX, tileY, tileW, tileH, 7, btFill);
+  lcd.drawRoundRect(btX, tileY, tileW, tileH, 7, BORDER);
+  lcd.fillRoundRect(wifiX, tileY, tileW, tileH, 7, wifiFill);
+  lcd.drawRoundRect(wifiX, tileY, tileW, tileH, 7, BORDER);
+  const uint16_t powerFill = lcd.color565(120, 35, 40);
+  lcd.fillRoundRect(powerX, tileY, tileW, tileH, 7, powerFill);
+  lcd.drawRoundRect(powerX, tileY, tileW, tileH, 7, BORDER);
+
+  // Bluetooth rune.
+  const int bx = btX + tileW / 2, by = tileY + tileH / 2;
+  lcd.drawLine(bx, by - 14, bx, by + 14, WHITE);
+  lcd.drawLine(bx, by - 14, bx + 10, by - 5, WHITE);
+  lcd.drawLine(bx + 10, by - 5, bx - 8, by + 9, WHITE);
+  lcd.drawLine(bx - 8, by - 8, bx + 10, by + 5, WHITE);
+  lcd.drawLine(bx + 10, by + 5, bx, by + 14, WHITE);
+
+  // Wi-Fi arcs and signal dot.
+  const int wx = wifiX + tileW / 2, wy = tileY + 27;
+  lcd.drawArc(wx, wy, 17, 17, 225, 315, WHITE);
+  lcd.drawArc(wx, wy, 11, 11, 225, 315, WHITE);
+  lcd.drawArc(wx, wy, 5, 5, 225, 315, WHITE);
+  lcd.fillCircle(wx, wy, 2, WHITE);
+
+  // Power symbol.
+  const int px = powerX + tileW / 2, py = tileY + tileH / 2 + 2;
+  lcd.drawArc(px, py, 13, 13, 40, 320, WHITE);
+  lcd.drawFastVLine(px, py - 17, 17, WHITE);
+
   lcd.setTextDatum(middle_center);
-  lcd.setTextColor(WHITE, btFill);
-  lcd.setTextSize(2);
-  lcd.drawString("BT", 64, 48);
-  lcd.fillRoundRect(128, 31, 96, 49, 7, wifiFill);
-  lcd.drawRoundRect(128, 31, 96, 49, 7, BORDER);
-  lcd.setTextSize(2);
-  lcd.drawString("Wi-Fi", 176, 48);
   lcd.setTextColor(WHITE, PANEL);
   lcd.setTextSize(1);
-  lcd.drawString("SCREEN BRIGHTNESS", 120, 96);
-  lcd.fillRoundRect(24, 116, 192, 9, 4, BG);
+  lcd.drawString("SCREEN BRIGHTNESS", 120, 82);
+  lcd.fillRoundRect(24, 101, 192, 9, 4, BG);
   int knobX = 28 + ((int)screenBrightness * 184) / 255;
-  lcd.fillRoundRect(24, 116, knobX - 24, 9, 4, CYAN);
-  lcd.fillCircle(knobX, 120, 7, WHITE);
-  lcd.drawCircle(knobX, 120, 7, CYAN);
-  // Power button sits between the brightness slider and battery indicator.
-  drawButton(24, 143, 192, 30, "POWER OFF", lcd.color565(120, 35, 40), WHITE);
+  lcd.fillRoundRect(24, 101, knobX - 24, 9, 4, CYAN);
+  lcd.fillCircle(knobX, 105, 7, WHITE);
+  lcd.drawCircle(knobX, 105, 7, CYAN);
   drawBatteryIndicator();
 }
 
 void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
-  if (y >= 31 && y <= 80) {
-    if (x >= 16 && x <= 112) {
+  quickDrawerOpenedAt = millis();
+  if (y >= 25 && y <= 67) {
+    if (x >= 18 && x <= 85) {
       if (bleKeyboardStarted) {
         bleKeyboard.end();
         bleKeyboardStarted = false;
@@ -1503,7 +1526,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
       drawQuickSettingsDrawer();
       return;
     }
-    if (x >= 128 && x <= 224) {
+    if (x >= 88 && x <= 153) {
       if (aoaActive) {
         stopAOA();
         currentScreen = HOME_SCREEN;
@@ -1517,14 +1540,14 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
     }
   }
 
-  if (x >= 24 && x <= 216 && y >= 140 && y <= 176) {
+  if (x >= 156 && x <= 220 && y >= 25 && y <= 67) {
     quickDrawerOpen = false;
     quickSliderDragging = false;
     enterVaultDeepSleep();
     return;
   }
 
-  if (y >= 108 && y <= 134) {
+  if (y >= 94 && y <= 119) {
     quickSliderDragging = true;
     int clampedX = constrain((int)x, 28, 212);
     setScreenBrightness((uint8_t)map(clampedX, 28, 212, 0, 255));
@@ -1532,7 +1555,7 @@ void handleQuickSettingsTouch(uint16_t x, uint16_t y) {
     return;
   }
 
-  if (y > 212 || y < 25) {
+  if (y > 164 || y < 15) {
     quickDrawerOpen = false;
     quickSliderDragging = false;
     drawHomeScreen();
@@ -2586,10 +2609,19 @@ void loop() {
   if (touching && quickSwipeTracking && currentScreen == HOME_SCREEN &&
       !quickDrawerOpen && y >= quickSwipeStartY + 38) {
     quickDrawerOpen = true;
+    quickDrawerOpenedAt = millis();
     quickSwipeTracking = false;
     quickSwipeTapPending = false;
     quickSliderDragging = false;
     drawQuickSettingsDrawer();
+  }
+
+  // Auto-hide Quick Settings after ten seconds without interaction.
+  if (quickDrawerOpen && !touching &&
+      (uint32_t)(millis() - quickDrawerOpenedAt) >= QUICK_DRAWER_TIMEOUT_MS) {
+    quickDrawerOpen = false;
+    quickSliderDragging = false;
+    drawHomeScreen();
   }
 
   // While the drawer is open, keep the brightness slider responsive during a drag.
@@ -2605,6 +2637,7 @@ void loop() {
     lastActivity = millis();
 
     if (currentScreen == HOME_SCREEN && quickDrawerOpen) {
+      quickDrawerOpenedAt = millis();
       handleQuickSettingsTouch(x, y);
     } else if (currentScreen == HOME_SCREEN && quickSwipeTracking) {
       // Wait until release to distinguish a tile tap from a pull-down gesture.
