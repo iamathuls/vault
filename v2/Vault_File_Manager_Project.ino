@@ -263,7 +263,8 @@ enum Screen {
   SCAN_IMAGE_SCREEN,
   FILE_MANAGER_SCREEN,
   FILE_IMAGE_SCREEN,
-  VOICE_RECORDER_SCREEN
+  VOICE_RECORDER_SCREEN,
+  AUDIO_PLAYBACK_SCREEN
 };
 
 Screen currentScreen = PIN_SCREEN;
@@ -365,6 +366,9 @@ void startVoiceRecorder();
 void drawVoiceRecorderScreen();
 void handleVoiceRecorderTouch(uint16_t x, uint16_t y);
 void serviceVoiceRecorder();
+void serviceVoicePlayback();
+void drawAudioPlaybackScreen();
+void handleAudioPlaybackTouch(uint16_t x, uint16_t y);
 void handleSettingsTouch(uint16_t x, uint16_t y);
 void handleChangePINTouch(uint16_t x, uint16_t y);
 void handleSystemInfoTouch(uint16_t x, uint16_t y);
@@ -1758,12 +1762,12 @@ void drawHomeScreen() {
   drawHomeTile(132, 181, "SETTINGS", 3);
 
   // Compact microphone shortcut in the upper-right corner.
-  lcd.fillCircle(210, 48, 20, PANEL);
-  lcd.drawCircle(210, 48, 20, CYAN);
-  lcd.drawRoundRect(205, 36, 10, 17, 5, CYAN);
-  lcd.drawArc(210, 48, 10, 10, 0, 180, CYAN);
-  lcd.drawFastVLine(210, 58, 6, CYAN);
-  lcd.drawFastHLine(204, 64, 12, CYAN);
+  lcd.fillCircle(222, 18, 15, PANEL);
+  lcd.drawCircle(222, 18, 15, CYAN);
+  lcd.drawRoundRect(218, 7, 8, 15, 4, CYAN);
+  lcd.drawArc(222, 18, 9, 9, 0, 180, CYAN);
+  lcd.drawFastVLine(222, 27, 5, CYAN);
+  lcd.drawFastHLine(217, 32, 10, CYAN);
 
   lcd.setTextDatum(middle_center);
   lcd.setTextColor(MUTED, BG);
@@ -3074,7 +3078,7 @@ void handlePINTouch(uint16_t x, uint16_t y) {
 }
 
 void handleHomeTouch(uint16_t x, uint16_t y) {
-  if (x >= 184 && x <= 236 && y >= 22 && y <= 75) {
+  if (x >= 204 && x <= 239 && y >= 0 && y <= 37) {
     startVoiceRecorder();
     return;
   }
@@ -3479,6 +3483,7 @@ void loop() {
   processSerialEntry();
   serviceAOA();
   serviceVoiceRecorder();
+  serviceVoicePlayback();
   if (currentScreen == PIN_SCREEN) processFingerprint();
 
   // Redraw masked fields when their brief newest-character preview expires.
@@ -3578,6 +3583,8 @@ void loop() {
       handleFileImageTouch(x, y);
     } else if (currentScreen == VOICE_RECORDER_SCREEN) {
       handleVoiceRecorderTouch(x, y);
+    } else if (currentScreen == AUDIO_PLAYBACK_SCREEN) {
+      handleAudioPlaybackTouch(x, y);
     } else {
       handleHomeTouch(x, y);
     }
@@ -3621,7 +3628,9 @@ void loop() {
        currentScreen == BIOMETRICS_SCREEN ||
        currentScreen == SCAN_IMAGE_SCREEN ||
        currentScreen == FILE_MANAGER_SCREEN ||
-       currentScreen == FILE_IMAGE_SCREEN) &&
+       currentScreen == FILE_IMAGE_SCREEN ||
+       currentScreen == VOICE_RECORDER_SCREEN ||
+       currentScreen == AUDIO_PLAYBACK_SCREEN) &&
       millis() - lastActivity >= AUTO_LOCK_MS) {
     lockVault();
   }
