@@ -234,7 +234,6 @@ HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
 bool fingerprintAvailable = false;
 bool fingerprintTouchLatched = false; // true while a finger remains on the sensor
-bool fingerprintLedOn = false;
 bool pinEntryMode = false;
 uint8_t fingerprintFailedScans = 0;
 String biometricMessage = "";
@@ -1226,7 +1225,76 @@ void unlockVault() {
 
 
 
-// Use the R307S touch-detect output as the trigger. Do not send image-capture
+// The working R307S sketch uses an ACTIVE-LOW touch output.
+// Keep the sensor idle until GPIO3 goes LOW; then capture and search once.
+void processFingerprint() {
+  if (!fingerprintAvailable || currentScreen != PIN_SCREEN || pinEntryMode) return;
+
+  // GPIO3 HIGH = no finger; GPIO3 LOW = finger detected.
+  if (digitalRead(FINGER_TOUCH_PIN) == HIGH) {
+    fingerprintTouchLatched = false;
+    return;
+  }
+
+  if ((int32_t)(millis() - fingerprintNextPoll) < 0) return;
+  fingerprintNextPoll = millis() + 100;
+
+  if (fingerprintTouchLatched) return;
+
+  uint8_t p = finger.getImage();
+  if (p == FINGERPRINT_NOFINGER) {
+    fingerprintTouchLatched = false;
+    return;
+  }
+  if (p != FINGERPRINT_OK) {
+    // Ignore transient UART/image errors; do not count them as a failed identity match.
+    if (p != FINGERPRINT_PACKETRECIEVEERR) {
+      Serial.printf("Fingerprint image capture response: 0x%02X\\n", p);
+    }
+    return;
+  }
+
+  fingerprintTouchLatched = true; // One attempt per finger placement.
+  lastActivity = millis();
+
+  p = finger.image2Tz();
+  if (p == FINGERPRINT_OK) p = finger.fingerSearch();
+
+  if (p == FINGERPRINT_OK) {
+    Serial.printf("Fingerprint matched template ID %u\\n", finger.fingerID);
+    enteredPIN = "";
+    statusMessage = "";
+    fingerprintFailedScans = 0;
+    currentScreen = HOME_SCREEN;
+    lastActivity = millis();
+    Serial.println("Vault unlocked with fingerprint.");
+    drawHomeScreen();
+    return;
+  }
+
+  if (p == FINGERPRINT_NOTFOUND || p == FINGERPRINT_IMAGEMESS ||
+      p == FINGERPRINT_IMAGEFAIL || p == FINGERPRINT_FEATUREFAIL ||
+      p == FINGERPRINT_INVALIDIMAGE || p == FINGERPRINT_DBRANGEFAIL) {
+    ++fingerprintFailedScans;
+    Serial.printf("Fingerprint scan failed (%u/3), response 0x%02X\\n",
+                  fingerprintFailedScans, p);
+    if (fingerprintFailedScans >= 3) {
+      pinEntryMode = true;
+      enteredPIN = "";
+      setStatus("3 failed scans - enter PIN", 3000);
+      drawPINScreen();
+    } else {
+      setStatus("Fingerprint not recognised", 1800);
+      drawPINScreen();
+    }
+    return;
+  }
+
+  Serial.printf("Fingerprint search error: 0x%02X\\n", p);
+  setStatus("Fingerprint sensor error", 1800);
+  drawPINScreen();
+}
+
 // commands while the sensor is idle; this keeps its illumination LED off.
 void processFingerprint() {
   if (!fingerprintAvailable || currentScreen != PIN_SCREEN || pinEntryMode) return;
@@ -3322,19 +3390,14 @@ void setup() {
   Serial.println();
   Serial.println("ES3C28P Password Vault - Stage 7 AOA Add Over Air");
 
-  // Initialise the R307S on UART1. The sensor's TOUCH output is active-HIGH
-  // on this wiring (TOUCH Sense Power is connected to 3.3V).
+  // Initialise the R307S on UART1. Its TOUCH output is active-LOW,
+  // matching the previously working sensor sketch.
   pinMode(FINGER_TOUCH_PIN, INPUT);
   FingerSerial.begin(57600, SERIAL_8N1, FINGER_RX_PIN, FINGER_TX_PIN);
   finger.begin(57600);
   fingerprintAvailable = finger.verifyPassword();
   Serial.printf("R307S fingerprint sensor: %s\\n",
                 fingerprintAvailable ? "detected" : "NOT detected");
-  if (fingerprintAvailable) {
-    uint8_t ledResult = finger.LEDcontrol(false);
-    fingerprintLedOn = false;
-    Serial.printf("Initial fingerprint LED OFF command: 0x%02X\\n", ledResult);
-  }
 
   // Use India Standard Time for the device clock display.
   setenv("TZ", "IST-5:30", 1);
