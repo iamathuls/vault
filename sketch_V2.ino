@@ -234,6 +234,7 @@ HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
 bool fingerprintAvailable = false;
 bool fingerprintTouchLatched = false; // true while a finger remains on the sensor
+bool fingerprintLedOn = false;
 bool pinEntryMode = false;
 uint8_t fingerprintFailedScans = 0;
 String biometricMessage = "";
@@ -1233,7 +1234,19 @@ void processFingerprint() {
   // TOUCH output is active-HIGH on this wiring (GPIO3).
   if (digitalRead(FINGER_TOUCH_PIN) != HIGH) {
     fingerprintTouchLatched = false;
+    if (fingerprintLedOn) {
+      uint8_t ledResult = finger.LEDcontrol(false);
+      Serial.printf("Fingerprint LED OFF command: 0x%02X\\n", ledResult);
+      fingerprintLedOn = false;
+    }
     return;
+  }
+
+  // Turn on the scanner illumination only after the touch signal is detected.
+  if (!fingerprintLedOn) {
+    uint8_t ledResult = finger.LEDcontrol(true);
+    Serial.printf("Fingerprint LED ON command: 0x%02X\\n", ledResult);
+    fingerprintLedOn = (ledResult == FINGERPRINT_OK);
   }
 
   // Once touched, poll briefly until an image is captured.
@@ -3317,6 +3330,11 @@ void setup() {
   fingerprintAvailable = finger.verifyPassword();
   Serial.printf("R307S fingerprint sensor: %s\\n",
                 fingerprintAvailable ? "detected" : "NOT detected");
+  if (fingerprintAvailable) {
+    uint8_t ledResult = finger.LEDcontrol(false);
+    fingerprintLedOn = false;
+    Serial.printf("Initial fingerprint LED OFF command: 0x%02X\\n", ledResult);
+  }
 
   // Use India Standard Time for the device clock display.
   setenv("TZ", "IST-5:30", 1);
