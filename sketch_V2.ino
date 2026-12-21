@@ -1225,13 +1225,22 @@ void unlockVault() {
 
 
 
-// Poll the scanner directly instead of depending on the separate TOUCH pin.
-// This works even if the R307S touch-output polarity/wiring differs.
+// Use the R307S touch-detect output as the trigger. Do not send image-capture
+// commands while the sensor is idle; this keeps its illumination LED off.
 void processFingerprint() {
   if (!fingerprintAvailable || currentScreen != PIN_SCREEN || pinEntryMode) return;
-  if ((int32_t)(millis() - fingerprintNextPoll) < 0) return;
-  fingerprintNextPoll = millis() + 180;
 
+  // TOUCH output is active-HIGH on this wiring (GPIO3).
+  if (digitalRead(FINGER_TOUCH_PIN) != HIGH) {
+    fingerprintTouchLatched = false;
+    return;
+  }
+
+  // Once touched, poll briefly until an image is captured.
+  if ((int32_t)(millis() - fingerprintNextPoll) < 0) return;
+  fingerprintNextPoll = millis() + 100;
+
+  if (fingerprintTouchLatched) return;
   uint8_t p = finger.getImage();
   if (p == FINGERPRINT_NOFINGER) {
     fingerprintTouchLatched = false;
