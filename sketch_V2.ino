@@ -2120,7 +2120,9 @@ static uint16_t findFreeFingerprintSlot() {
   if (maxSlots == 0 || maxSlots > 200) maxSlots = 127;
   for (uint16_t id = 1; id <= maxSlots; ++id) {
     uint8_t rc = finger.loadModel(id);
-    if (rc == FINGERPRINT_BADLOCATION) return id;
+    // A valid but unused slot returns FINGERPRINT_NOTFOUND.
+    // FINGERPRINT_BADLOCATION means the ID itself is outside the sensor's range.
+    if (rc == FINGERPRINT_NOTFOUND) return id;
   }
   return 0;
 }
