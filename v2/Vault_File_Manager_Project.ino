@@ -1149,25 +1149,31 @@ void drawPINScreen() {
 
   if (!pinEntryMode) {
     lcd.drawString("SECURE VAULT", 120, 42);
-    lcd.setTextSize(1);
-    lcd.setTextColor(fingerprintAvailable ? CYAN : RED, BG);
-    lcd.drawString(fingerprintAvailable ? "TOUCH FINGERPRINT SENSOR" : "FINGERPRINT SENSOR NOT AVAILABLE", 120, 82);
-
-    // Simple fingerprint-style target and scan instruction.
+    // Clean fingerprint-first lock screen: retain the scan target without
+    // instructional text, and use a keypad icon for PIN entry.
     lcd.drawCircle(120, 151, 43, fingerprintAvailable ? CYAN : MUTED);
     lcd.drawCircle(120, 151, 34, fingerprintAvailable ? CYAN : MUTED);
     lcd.drawCircle(120, 151, 24, fingerprintAvailable ? CYAN : MUTED);
     lcd.drawFastVLine(120, 119, 48, fingerprintAvailable ? CYAN : MUTED);
     lcd.fillRect(116, 151, 9, 44, BG);
-    lcd.setTextSize(1);
-    lcd.setTextColor(WHITE, BG);
-    lcd.drawString("Place your finger on the sensor", 120, 218);
-    drawButton(75, 258, 90, 42, "PIN ENTRY", PANEL, WHITE);
-    lcd.setTextColor(MUTED, BG);
-    lcd.drawString("PIN available as backup", 120, 311);
+
+    drawButton(75, 258, 90, 42, "", PANEL, WHITE);
+    const int keyX[] = {96, 110, 124};
+    const int keyY[] = {267, 280, 293};
+    for (int r = 0; r < 3; r++) {
+      for (int c = 0; c < 3; c++) {
+        lcd.drawRoundRect(keyX[c], keyY[r], 9, 8, 2, CYAN);
+      }
+    }
   } else {
     lcd.drawString("ENTER PIN", 105, 55);
-    drawButton(178, 40, 48, 30, "FP", PANEL, CYAN);
+    drawButton(178, 40, 48, 30, "", PANEL, CYAN);
+    // Compact fingerprint icon replaces the "FP" label.
+    lcd.drawCircle(202, 55, 9, CYAN);
+    lcd.drawCircle(202, 55, 5, CYAN);
+    lcd.drawFastVLine(202, 48, 14, PANEL);
+    lcd.drawFastVLine(198, 52, 11, PANEL);
+    lcd.drawFastVLine(206, 52, 11, PANEL);
     drawPINDots();
 
     const char *keys[4][3] = {
