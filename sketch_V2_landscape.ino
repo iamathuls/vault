@@ -222,7 +222,7 @@ public:
   }
 };
 
-LGFX display;\n
+LGFX display;
 /*
  * Landscape compatibility layer.
  * Existing UI coordinates remain in the original 240x320 logical space.
