@@ -244,7 +244,7 @@ public:
   void setTextSize(uint8_t size) { d.setTextSize(size); }
   template<typename T> void setTextDatum(T datum) { d.setTextDatum(datum); }
   template<typename T> void drawString(const T &s, int32_t x, int32_t y) {
-    d.drawString(tx(x,y), ty(x,y));
+    d.drawString(s, tx(x,y), ty(x,y));
   }
   void fillScreen(uint16_t c) { d.fillScreen(c); }
   void fillRect(int32_t x,int32_t y,int32_t w,int32_t h,uint32_t c) {
