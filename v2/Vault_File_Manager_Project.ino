@@ -262,7 +262,8 @@ enum Screen {
   BIOMETRICS_SCREEN,
   SCAN_IMAGE_SCREEN,
   FILE_MANAGER_SCREEN,
-  FILE_IMAGE_SCREEN
+  FILE_IMAGE_SCREEN,
+  VOICE_RECORDER_SCREEN
 };
 
 Screen currentScreen = PIN_SCREEN;
@@ -360,6 +361,10 @@ void openFileManager();
 void drawFileManagerScreen();
 void handleFileManagerTouch(uint16_t x, uint16_t y);
 void handleFileImageTouch(uint16_t x, uint16_t y);
+void startVoiceRecorder();
+void drawVoiceRecorderScreen();
+void handleVoiceRecorderTouch(uint16_t x, uint16_t y);
+void serviceVoiceRecorder();
 void handleSettingsTouch(uint16_t x, uint16_t y);
 void handleChangePINTouch(uint16_t x, uint16_t y);
 void handleSystemInfoTouch(uint16_t x, uint16_t y);
@@ -1752,6 +1757,14 @@ void drawHomeScreen() {
   drawHomeTile(20, 181, "GENERATE", 2);
   drawHomeTile(132, 181, "SETTINGS", 3);
 
+  // Compact microphone shortcut in the upper-right corner.
+  lcd.fillCircle(210, 48, 20, PANEL);
+  lcd.drawCircle(210, 48, 20, CYAN);
+  lcd.drawRoundRect(205, 36, 10, 17, 5, CYAN);
+  lcd.drawArc(210, 48, 10, 10, 0, 180, CYAN);
+  lcd.drawFastVLine(210, 58, 6, CYAN);
+  lcd.drawFastHLine(204, 64, 12, CYAN);
+
   lcd.setTextDatum(middle_center);
   lcd.setTextColor(MUTED, BG);
   lcd.setTextSize(1);
@@ -3061,6 +3074,11 @@ void handlePINTouch(uint16_t x, uint16_t y) {
 }
 
 void handleHomeTouch(uint16_t x, uint16_t y) {
+  if (x >= 184 && x <= 236 && y >= 22 && y <= 75) {
+    startVoiceRecorder();
+    return;
+  }
+
   // Hitboxes exactly match the four home tiles.
   if (x >= 20 && x <= 108 && y >= 91 && y <= 173) {
     currentScreen = MY_ACCOUNTS_SCREEN; lastActivity = millis(); drawAccountsScreen(); return;
@@ -3460,6 +3478,7 @@ void loop() {
 
   processSerialEntry();
   serviceAOA();
+  serviceVoiceRecorder();
   if (currentScreen == PIN_SCREEN) processFingerprint();
 
   // Redraw masked fields when their brief newest-character preview expires.
@@ -3557,6 +3576,8 @@ void loop() {
       handleFileManagerTouch(x, y);
     } else if (currentScreen == FILE_IMAGE_SCREEN) {
       handleFileImageTouch(x, y);
+    } else if (currentScreen == VOICE_RECORDER_SCREEN) {
+      handleVoiceRecorderTouch(x, y);
     } else {
       handleHomeTouch(x, y);
     }
