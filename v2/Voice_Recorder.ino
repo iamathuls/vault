@@ -150,17 +150,18 @@ void startVoiceRecorder() {
   }
 
   voiceEncodedOutput = new EncodedAudioStream(&voiceRecordingFile, &voiceWavEncoder);
-  if (!voiceEncodedOutput || !voiceEncodedOutput->begin(voiceRecordingInfo)) {
-    if (voiceEncodedOutput) { delete voiceEncodedOutput; voiceEncodedOutput = nullptr; }
+  if (!voiceEncodedOutput) {
     voiceRecordingFile.close();
     SD_MMC.remove(voiceCurrentPath.c_str());
     voiceMic.end();
     voiceMicStarted = false;
-    voiceStatus = "WAV encoder initialization failed";
+    voiceStatus = "Not enough memory";
     voiceCurrentPath = "";
     drawVoiceRecorderScreen();
     return;
   }
+  // Match the begin() call used in the user's known-working recorder sketch.
+  voiceEncodedOutput->begin(voiceRecordingInfo);
 
   voiceCopier = new StreamCopy(*voiceEncodedOutput, voiceMic);
   if (!voiceCopier) {
