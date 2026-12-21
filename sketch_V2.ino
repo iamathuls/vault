@@ -2088,8 +2088,9 @@ void drawBiometricsScreen() {
     lcd.drawString(biometricMessage, 120, 260);
   }
   drawButton(10, 268, 104, 28, "DELETE ID", biometricSelectedID ? RED : PANEL, WHITE);
-  drawButton(126, 268, 104, 28, biometricDeleteAllConfirm ? RED : PANEL,
-             biometricDeleteAllConfirm ? "TAP AGAIN" : "CLEAR ALL", WHITE);
+  drawButton(126, 268, 104, 28,
+             biometricDeleteAllConfirm ? "TAP AGAIN" : "CLEAR ALL",
+             biometricDeleteAllConfirm ? RED : PANEL, WHITE);
   drawButton(72, 300, 96, 18, "BACK", PANEL, WHITE);
 }
 
