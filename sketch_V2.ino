@@ -1120,6 +1120,15 @@ void drawPINScreen() {
 
   drawPINDots();
 
+  // Visible alternative to PIN entry: touch the R307S sensor to unlock.
+  lcd.setTextDatum(middle_center);
+  lcd.setTextSize(1);
+  lcd.setTextColor(fingerprintAvailable ? CYAN : MUTED, BG);
+  lcd.drawString(
+    fingerprintAvailable ? "OR TOUCH FINGERPRINT SENSOR" : "FINGERPRINT SENSOR NOT AVAILABLE",
+    120, 94
+  );
+
   const char *keys[4][3] = {
     {"1", "2", "3"},
     {"4", "5", "6"},
