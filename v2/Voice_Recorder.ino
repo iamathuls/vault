@@ -1,3 +1,163 @@
+
+// ----- Speaker playback for files selected in File Manager -----
+// Exact audio board profile from the user's proven speaker test.
+#include "AudioTools/AudioCodecs/CodecMP3Helix.h"
+#include "AudioTools/AudioCodecs/CodecWAV.h"
+#include "AudioTools/Disk/AudioSourceSDMMC.h"
+
+static AudioBoardStream vaultSpeaker(ESP32S3HosyondDisplay);
+static AudioSourceSDMMC vaultMp3Source("/", ".mp3");
+static AudioSourceSDMMC vaultWavSource("/", ".wav");
+static MP3DecoderHelix vaultMp3Decoder;
+static WAVDecoder vaultWavDecoder;
+static AudioPlayer vaultMp3Player(vaultMp3Source, vaultSpeaker, vaultMp3Decoder);
+static AudioPlayer vaultWavPlayer(vaultWavSource, vaultSpeaker, vaultWavDecoder);
+static bool vaultAudioPlaying = false;
+static bool vaultAudioIsWav = false;
+static float vaultPlaybackVolume = 0.30f;
+static String vaultPlayingPath = "";
+static String vaultPlaybackMessage = "";
+
+static bool vaultStartPlayback(const String &path) {
+  if (!vaultStorageReady) return false;
+  String lower = path;
+  lower.toLowerCase();
+  bool isWav = lower.endsWith(".wav");
+  if (!isWav && !lower.endsWith(".mp3")) return false;
+
+  if (vaultAudioPlaying) {
+    if (vaultAudioIsWav) { vaultWavPlayer.stop(); vaultWavPlayer.end(); }
+    else { vaultMp3Player.stop(); vaultMp3Player.end(); }
+    vaultAudioPlaying = false;
+  }
+
+  // Ensure any previous codec/output instance is closed before selecting a decoder.
+  if (isWav) {
+    vaultMp3Player.stop();
+    vaultMp3Player.end();
+    if (!vaultWavPlayer.begin()) {
+      vaultPlaybackMessage = "WAV player init failed";
+      return false;
+    }
+    vaultWavPlayer.setVolume(vaultPlaybackVolume);
+    if (!vaultWavPlayer.setPath(path.c_str())) {
+      vaultWavPlayer.end();
+      vaultPlaybackMessage = "Cannot open WAV file";
+      return false;
+    }
+  } else {
+    vaultWavPlayer.stop();
+    vaultWavPlayer.end();
+    if (!vaultMp3Player.begin()) {
+      vaultPlaybackMessage = "MP3 player init failed";
+      return false;
+    }
+    vaultMp3Player.setVolume(vaultPlaybackVolume);
+    if (!vaultMp3Player.setPath(path.c_str())) {
+      vaultMp3Player.end();
+      vaultPlaybackMessage = "Cannot open MP3 file";
+      return false;
+    }
+  }
+
+  vaultAudioIsWav = isWav;
+  vaultAudioPlaying = true;
+  vaultPlayingPath = path;
+  vaultPlaybackMessage = "Playing";
+  currentScreen = AUDIO_PLAYBACK_SCREEN;
+  lastActivity = millis();
+  drawAudioPlaybackScreen();
+  Serial.printf("[AUDIO] Playing %s at %.0f%% volume\\n",
+                path.c_str(), vaultPlaybackVolume * 100.0f);
+  return true;
+}
+
+void startAudioPlayback(const String &path) {
+  if (!vaultStartPlayback(path)) {
+    currentScreen = FILE_MANAGER_SCREEN;
+    drawFileManagerScreen();
+    setStatus(vaultPlaybackMessage.length() ? vaultPlaybackMessage.c_str() : "Unsupported audio file", 2200);
+  }
+}
+
+static void stopVaultPlayback() {
+  if (vaultAudioPlaying) {
+    if (vaultAudioIsWav) { vaultWavPlayer.stop(); vaultWavPlayer.end(); }
+    else { vaultMp3Player.stop(); vaultMp3Player.end(); }
+  }
+  vaultAudioPlaying = false;
+}
+
+void drawAudioPlaybackScreen() {
+  lcd.fillScreen(BG);
+  drawHeader("AUDIO PLAYER");
+  lcd.fillRoundRect(10, 58, 220, 82, 9, PANEL);
+  lcd.setTextDatum(middle_center);
+  lcd.setTextColor(CYAN, PANEL);
+  lcd.setTextSize(1);
+  String title = vaultPlayingPath.substring(vaultPlayingPath.lastIndexOf('/') + 1);
+  if (title.length() > 29) title = title.substring(0, 26) + "...";
+  lcd.drawString(title, 120, 80);
+  lcd.setTextColor(vaultAudioPlaying ? GREEN : MUTED, PANEL);
+  lcd.drawString(vaultAudioPlaying ? "PLAYING" : "STOPPED", 120, 113);
+
+  // Large stop control.
+  lcd.fillRoundRect(82, 158, 76, 54, 8, RED);
+  lcd.drawRoundRect(82, 158, 76, 54, 8, BORDER);
+  lcd.fillRect(108, 174, 24, 22, WHITE);
+
+  lcd.setTextColor(WHITE, BG);
+  lcd.setTextSize(1);
+  char volLabel[20];
+  snprintf(volLabel, sizeof(volLabel), "VOLUME %u%%", (unsigned)(vaultPlaybackVolume * 100.0f + 0.5f));
+  lcd.drawString(volLabel, 120, 235);
+  drawButton(10, 253, 48, 38, "-", PANEL);
+  lcd.drawRoundRect(66, 268, 108, 8, 4, BORDER);
+  lcd.fillRoundRect(67, 269, (int)(106 * vaultPlaybackVolume), 6, 3, GREEN);
+  drawButton(182, 253, 48, 38, "+", PANEL);
+  drawButton(72, 296, 96, 23, "BACK", PANEL);
+}
+
+void handleAudioPlaybackTouch(uint16_t x, uint16_t y) {
+  lastActivity = millis();
+  if (y >= 150 && y <= 220) {
+    stopVaultPlayback();
+    drawAudioPlaybackScreen();
+    return;
+  }
+  if (y >= 245 && y <= 294) {
+    if (x < 62) vaultPlaybackVolume = max(0.0f, vaultPlaybackVolume - 0.05f);
+    else if (x > 178) vaultPlaybackVolume = min(1.0f, vaultPlaybackVolume + 0.05f);
+    else {
+      int mapped = constrain((int)x, 66, 174);
+      vaultPlaybackVolume = (float)(mapped - 66) / 108.0f;
+    }
+    if (vaultAudioPlaying) {
+      if (vaultAudioIsWav) vaultWavPlayer.setVolume(vaultPlaybackVolume);
+      else vaultMp3Player.setVolume(vaultPlaybackVolume);
+    }
+    drawAudioPlaybackScreen();
+    return;
+  }
+  if (y >= 294) {
+    stopVaultPlayback();
+    currentScreen = FILE_MANAGER_SCREEN;
+    drawFileManagerScreen();
+  }
+}
+
+void serviceVoicePlayback() {
+  if (!vaultAudioPlaying) return;
+  size_t copied = vaultAudioIsWav ? vaultWavPlayer.copy() : vaultMp3Player.copy();
+  (void)copied;
+  bool active = vaultAudioIsWav ? vaultWavPlayer.isActive() : vaultMp3Player.isActive();
+  if (!active) {
+    vaultAudioPlaying = false;
+    vaultPlaybackMessage = "Playback finished";
+    if (currentScreen == AUDIO_PLAYBACK_SCREEN) drawAudioPlaybackScreen();
+  }
+}
+
 // ----- Voice recorder: onboard ES8311 microphone -> WAV on microSD -----
 // Uses the same board profile, RX configuration and WAV encoder as the
 // separately tested ES3C28P recording sketch. SD_MMC is already mounted by
@@ -101,14 +261,26 @@ void drawVoiceRecorderScreen() {
   }
 
   if (voiceRecording) {
-    drawButton(12, 263, 102, 43, voicePaused ? "RESUME" : "PAUSE", PANEL, WHITE);
-    drawButton(126, 263, 102, 43, "STOP", RED, WHITE);
+    // Pause/resume icon: two bars; resume icon: right-pointing triangle.
+    lcd.fillRoundRect(12, 263, 102, 43, 7, PANEL);
+    lcd.drawRoundRect(12, 263, 102, 43, 7, BORDER);
+    if (voicePaused) {
+      lcd.fillTriangle(53, 273, 53, 296, 72, 284, WHITE);
+    } else {
+      lcd.fillRect(50, 274, 8, 21, WHITE);
+      lcd.fillRect(66, 274, 8, 21, WHITE);
+    }
+    // Stop icon: solid square.
+    lcd.fillRoundRect(126, 263, 102, 43, 7, RED);
+    lcd.drawRoundRect(126, 263, 102, 43, 7, BORDER);
+    lcd.fillRect(165, 274, 22, 21, WHITE);
   } else {
     drawButton(72, 263, 96, 43, "BACK", PANEL, WHITE);
   }
 }
 
 void startVoiceRecorder() {
+  stopVaultPlayback();
   lastActivity = millis();
   currentScreen = VOICE_RECORDER_SCREEN;
   voiceStatus = "";
