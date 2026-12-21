@@ -1,9 +1,11 @@
 
 // ----- Speaker playback for files selected in File Manager -----
 // Exact audio board profile from the user's proven speaker test.
+#include "AudioTools.h"
 #include "AudioTools/AudioCodecs/CodecMP3Helix.h"
 #include "AudioTools/AudioCodecs/CodecWAV.h"
 #include "AudioTools/Disk/AudioSourceSDMMC.h"
+#include "AudioTools/AudioLibs/AudioBoardStream.h"
 
 static AudioBoardStream vaultSpeaker(ESP32S3HosyondDisplay);
 static AudioSourceSDMMC vaultMp3Source("/", ".mp3");
@@ -30,6 +32,17 @@ static bool vaultStartPlayback(const String &path) {
     else { vaultMp3Player.stop(); vaultMp3Player.end(); }
     vaultAudioPlaying = false;
   }
+
+auto txConfig = vaultSpeaker.defaultConfig(TX_MODE);
+txConfig.sd_active = false;
+
+if (!vaultSpeaker.begin(txConfig)) {
+  vaultPlaybackMessage = "Speaker initialization failed";
+  Serial.println("[AUDIO] Speaker TX initialization failed");
+  return false;
+}
+
+vaultSpeaker.setVolume(vaultPlaybackVolume);
 
   // Ensure any previous codec/output instance is closed before selecting a decoder.
   if (isWav) {
