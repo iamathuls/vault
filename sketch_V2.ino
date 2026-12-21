@@ -2107,12 +2107,19 @@ static bool waitForFingerprintImage(uint32_t timeoutMs) {
   return false;
 }
 
-static void waitForFingerprintRemoval(uint32_t timeoutMs) {
+static bool waitForFingerprintRemoval(uint32_t timeoutMs) {
   uint32_t started = millis();
+  uint8_t clearReads = 0;
   while ((uint32_t)(millis() - started) < timeoutMs) {
-    if (finger.getImage() == FINGERPRINT_NOFINGER) return;
-    delay(80);
+    uint8_t p = finger.getImage();
+    if (p == FINGERPRINT_NOFINGER) {
+      if (++clearReads >= 3) return true; // Confirm finger is really lifted.
+    } else {
+      clearReads = 0;
+    }
+    delay(100);
   }
+  return false;
 }
 
 static uint16_t findFreeFingerprintSlot() {
@@ -2147,44 +2154,80 @@ static void enrollFingerprint() {
     return;
   }
 
-  biometricMessage = "Place finger on sensor";
+  biometricMessage = "Place finger; cover sensor";
   drawBiometricsScreen();
-  if (!waitForFingerprintImage(15000)) {
+  if (!waitForFingerprintImage(20000)) {
     biometricMessage = "Timed out waiting for finger";
     drawBiometricsScreen();
     return;
   }
   uint8_t p = finger.image2Tz(1);
   if (p != FINGERPRINT_OK) {
-    biometricMessage = "First scan failed; try again";
+    Serial.printf("Fingerprint first image conversion failed: 0x%02X\\n", p);
+    biometricMessage = "First scan poor; try again";
     drawBiometricsScreen();
     return;
   }
 
-  biometricMessage = "Remove finger";
+  biometricMessage = "Lift finger completely";
   drawBiometricsScreen();
-  waitForFingerprintRemoval(10000);
-  delay(350);
+  if (!waitForFingerprintRemoval(15000)) {
+    biometricMessage = "Please lift finger, then retry";
+    drawBiometricsScreen();
+    return;
+  }
+  delay(500);
 
-  biometricMessage = "Place same finger again";
-  drawBiometricsScreen();
-  if (!waitForFingerprintImage(15000)) {
-    biometricMessage = "Second scan timed out";
+  // Keep the first scan in character buffer 1. Allow up to three
+  // second-scan attempts, requiring a full lift between attempts.
+  bool modelCreated = false;
+  for (uint8_t attempt = 1; attempt <= 3; ++attempt) {
+    biometricMessage = (attempt == 1)
+      ? "Same finger; place again"
+      : "Retry: same finger, slight angle";
+    drawBiometricsScreen();
+
+    if (!waitForFingerprintImage(20000)) {
+      biometricMessage = "Second scan timed out";
+      drawBiometricsScreen();
+      return;
+    }
+
+    p = finger.image2Tz(2);
+    if (p == FINGERPRINT_OK) {
+      p = finger.createModel();
+      if (p == FINGERPRINT_OK) {
+        modelCreated = true;
+        break;
+      }
+      if (p != FINGERPRINT_ENROLLMISMATCH) {
+        Serial.printf("Fingerprint createModel failed: 0x%02X\\n", p);
+        biometricMessage = "Template creation failed";
+        drawBiometricsScreen();
+        return;
+      }
+    } else {
+      Serial.printf("Fingerprint second image conversion failed: 0x%02X\\n", p);
+    }
+
+    if (attempt < 3) {
+      biometricMessage = "Mismatch; lift finger fully";
+      drawBiometricsScreen();
+      if (!waitForFingerprintRemoval(15000)) {
+        biometricMessage = "Finger not lifted; retry enroll";
+        drawBiometricsScreen();
+        return;
+      }
+      delay(500);
+    }
+  }
+
+  if (!modelCreated) {
+    biometricMessage = "Still mismatch; try again";
     drawBiometricsScreen();
     return;
   }
-  p = finger.image2Tz(2);
-  if (p != FINGERPRINT_OK) {
-    biometricMessage = "Second scan failed";
-    drawBiometricsScreen();
-    return;
-  }
-  p = finger.createModel();
-  if (p != FINGERPRINT_OK) {
-    biometricMessage = (p == FINGERPRINT_ENROLLMISMATCH) ? "Scans did not match" : "Could not create template";
-    drawBiometricsScreen();
-    return;
-  }
+
   p = finger.storeModel(id);
   if (p == FINGERPRINT_OK) {
     biometricSelectedID = id;
