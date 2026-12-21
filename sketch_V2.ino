@@ -233,7 +233,9 @@ LGFX lcd;
 HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
 bool fingerprintAvailable = false;
-bool fingerprintTouchLatched = false;
+bool fingerprintTouchLatched = false; // true while a finger remains on the sensor
+bool pinEntryMode = false;
+uint8_t fingerprintFailedScans = 0;
 String biometricMessage = "";
 uint16_t biometricSelectedID = 0;
 uint8_t biometricPage = 0;
@@ -1119,55 +1121,54 @@ void drawPINDots() {
 
 void drawPINScreen() {
   drawHeader("SECURE VAULT");
-
   lcd.setTextDatum(middle_center);
   lcd.setTextColor(WHITE, BG);
   lcd.setTextSize(2);
-  lcd.drawString("Enter the PIN", 120, 56);
 
-  drawPINDots();
+  if (!pinEntryMode) {
+    lcd.drawString("SECURE VAULT", 120, 42);
+    lcd.setTextSize(1);
+    lcd.setTextColor(fingerprintAvailable ? CYAN : RED, BG);
+    lcd.drawString(fingerprintAvailable ? "TOUCH FINGERPRINT SENSOR" : "FINGERPRINT SENSOR NOT AVAILABLE", 120, 82);
 
-  // Visible alternative to PIN entry: touch the R307S sensor to unlock.
-  lcd.setTextDatum(middle_center);
-  lcd.setTextSize(1);
-  lcd.setTextColor(fingerprintAvailable ? CYAN : MUTED, BG);
-  lcd.drawString(
-    fingerprintAvailable ? "OR TOUCH FINGERPRINT SENSOR" : "FINGERPRINT SENSOR NOT AVAILABLE",
-    120, 94
-  );
+    // Simple fingerprint-style target and scan instruction.
+    lcd.drawCircle(120, 151, 43, fingerprintAvailable ? CYAN : MUTED);
+    lcd.drawCircle(120, 151, 34, fingerprintAvailable ? CYAN : MUTED);
+    lcd.drawCircle(120, 151, 24, fingerprintAvailable ? CYAN : MUTED);
+    lcd.drawFastVLine(120, 119, 48, fingerprintAvailable ? CYAN : MUTED);
+    lcd.fillRect(116, 151, 9, 44, BG);
+    lcd.setTextSize(1);
+    lcd.setTextColor(WHITE, BG);
+    lcd.drawString("Place your finger on the sensor", 120, 218);
+    drawButton(75, 258, 90, 42, "PIN ENTRY", PANEL, WHITE);
+    lcd.setTextColor(MUTED, BG);
+    lcd.drawString("PIN available as backup", 120, 311);
+  } else {
+    lcd.drawString("ENTER PIN", 105, 55);
+    drawButton(178, 40, 48, 30, "FP", PANEL, CYAN);
+    drawPINDots();
 
-  const char *keys[4][3] = {
-    {"1", "2", "3"},
-    {"4", "5", "6"},
-    {"7", "8", "9"},
-    {"C", "0", "<"}
-  };
-
-  int xs[3] = {20, 92, 164};
-  int ys[4] = {119, 154, 189, 224};
-
-  for (int r = 0; r < 4; r++) {
-    for (int c = 0; c < 3; c++) {
-      uint16_t fill = PANEL;
-      uint16_t text = WHITE;
-
-      if (r == 3 && c == 0) {
-        fill = lcd.color565(95, 35, 40);
-        text = lcd.color565(255, 205, 205);
+    const char *keys[4][3] = {
+      {"1", "2", "3"},
+      {"4", "5", "6"},
+      {"7", "8", "9"},
+      {"C", "0", "<"}
+    };
+    int xs[3] = {20, 92, 164};
+    int ys[4] = {119, 154, 189, 224};
+    for (int r = 0; r < 4; r++) {
+      for (int c = 0; c < 3; c++) {
+        uint16_t fill = PANEL;
+        uint16_t text = WHITE;
+        if (r == 3 && c == 0) {
+          fill = lcd.color565(95, 35, 40);
+          text = lcd.color565(255, 205, 205);
+        }
+        drawButton(xs[c], ys[r], 56, 29, keys[r][c], fill, text);
       }
-
-      drawButton(
-        xs[c], ys[r], 56, 29,
-        keys[r][c], fill, text
-      );
     }
+    drawButton(20, 265, 200, 36, "UNLOCK", lcd.color565(0, 105, 125), WHITE);
   }
-
-  drawButton(
-    20, 265, 200, 36, "UNLOCK",
-    lcd.color565(0, 105, 125), WHITE
-  );
-
   drawPINStatus();
 }
 
@@ -1200,6 +1201,8 @@ void unlockVault() {
   if (verifyVaultPIN(enteredPIN)) {
     enteredPIN = "";
     statusMessage = "";
+    fingerprintFailedScans = 0;
+    pinEntryMode = false;
 
     currentScreen = HOME_SCREEN;
     lastActivity = millis();
@@ -1222,52 +1225,66 @@ void unlockVault() {
 
 
 
-// R307S matching. A touch event starts one scan; the finger must be
-// removed before another scan can begin.
+// Poll the scanner directly instead of depending on the separate TOUCH pin.
+// This works even if the R307S touch-output polarity/wiring differs.
 void processFingerprint() {
-  if (!fingerprintAvailable || currentScreen != PIN_SCREEN) return;
+  if (!fingerprintAvailable || currentScreen != PIN_SCREEN || pinEntryMode) return;
+  if ((int32_t)(millis() - fingerprintNextPoll) < 0) return;
+  fingerprintNextPoll = millis() + 180;
 
-  const bool touched = (digitalRead(FINGER_TOUCH_PIN) == HIGH);
-  if (!touched) {
+  uint8_t p = finger.getImage();
+  if (p == FINGERPRINT_NOFINGER) {
     fingerprintTouchLatched = false;
     return;
   }
-  if (fingerprintTouchLatched || (int32_t)(millis() - fingerprintNextPoll) < 0) return;
-
-  fingerprintTouchLatched = true;
-  fingerprintNextPoll = millis() + 250;
-
-  uint8_t p = finger.getImage();
   if (p != FINGERPRINT_OK) {
-    Serial.printf("Fingerprint image capture failed: 0x%02X\\n", p);
+    // Ignore transient UART/image errors; do not count them as a failed identity match.
+    if (p != FINGERPRINT_PACKETRECIEVEERR) {
+      Serial.printf("Fingerprint image capture response: 0x%02X\\n", p);
+    }
     return;
   }
+  if (fingerprintTouchLatched) return;
+  fingerprintTouchLatched = true; // One attempt per finger placement.
+  lastActivity = millis();
 
   p = finger.image2Tz();
-  if (p != FINGERPRINT_OK) {
-    Serial.printf("Fingerprint image conversion failed: 0x%02X\\n", p);
-    setStatus("Try placing finger again", 1500);
-    refreshPINScreen();
-    return;
-  }
+  if (p == FINGERPRINT_OK) p = finger.fingerSearch();
 
-  p = finger.fingerSearch();
   if (p == FINGERPRINT_OK) {
     Serial.printf("Fingerprint matched template ID %u\\n", finger.fingerID);
     enteredPIN = "";
     statusMessage = "";
+    fingerprintFailedScans = 0;
     currentScreen = HOME_SCREEN;
     lastActivity = millis();
     Serial.println("Vault unlocked with fingerprint.");
     drawHomeScreen();
-  } else if (p == FINGERPRINT_NOTFOUND) {
-    Serial.println("Fingerprint not recognised.");
-    setStatus("Fingerprint not recognised", 1800);
-    refreshPINScreen();
+    return;
+  }
+
+  if (p == FINGERPRINT_NOTFOUND || p == FINGERPRINT_IMAGEMESS ||
+      p == FINGERPRINT_IMAGEFAIL || p == FINGERPRINT_FEATUREFAIL ||
+      p == FINGERPRINT_INVALIDIMAGE || p == FINGERPRINT_DBRANGEFAIL) {
+    ++fingerprintFailedScans;
+    Serial.printf("Fingerprint scan failed (%u/3), response 0x%02X\\n",
+                  fingerprintFailedScans, p);
+    if (fingerprintFailedScans >= 3) {
+      pinEntryMode = true;
+      enteredPIN = "";
+      statusMessage = "3 scans failed - enter PIN";
+      setStatus("3 scans failed - enter PIN", 3500);
+      drawPINScreen();
+    } else {
+      char msg[40];
+      snprintf(msg, sizeof(msg), "Not recognised - try again (%u/3)", fingerprintFailedScans);
+      setStatus(msg, 1800);
+      drawPINScreen();
+    }
   } else {
-    Serial.printf("Fingerprint search error: 0x%02X\\n", p);
-    setStatus("Fingerprint scan failed", 1800);
-    refreshPINScreen();
+    Serial.printf("Fingerprint sensor/search error: 0x%02X\\n", p);
+    setStatus("Scanner error; lift and retry", 1800);
+    drawPINScreen();
   }
 }
 
@@ -2910,6 +2927,11 @@ void lockVault() {
   editingExistingAccount = false; passwordVisible = false;
 
   currentScreen = PIN_SCREEN;
+  pinEntryMode = false;
+  enteredPIN = "";
+  fingerprintFailedScans = 0;
+  fingerprintTouchLatched = false;
+  fingerprintNextPoll = millis();
   powerOffConfirm = false;
   lastActivity = millis();
 
@@ -2924,6 +2946,25 @@ void lockVault() {
 
 
 void handlePINTouch(uint16_t x, uint16_t y) {
+  if (!pinEntryMode) {
+    if (x >= 75 && x <= 165 && y >= 258 && y <= 300) {
+      pinEntryMode = true;
+      enteredPIN = "";
+      statusMessage = "";
+      drawPINScreen();
+    }
+    return;
+  }
+  if (x >= 178 && x <= 226 && y >= 40 && y <= 70) {
+    pinEntryMode = false;
+    enteredPIN = "";
+    statusMessage = "";
+    fingerprintFailedScans = 0;
+    fingerprintTouchLatched = false;
+    fingerprintNextPoll = millis();
+    drawPINScreen();
+    return;
+  }
   int col = -1;
 
   if (x >= 20 && x <= 76) col = 0;
