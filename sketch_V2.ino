@@ -2120,9 +2120,10 @@ static uint16_t findFreeFingerprintSlot() {
   if (maxSlots == 0 || maxSlots > 200) maxSlots = 127;
   for (uint16_t id = 1; id <= maxSlots; ++id) {
     uint8_t rc = finger.loadModel(id);
-    // A valid but unused slot returns FINGERPRINT_NOTFOUND.
-    // FINGERPRINT_BADLOCATION means the ID itself is outside the sensor's range.
-    if (rc == FINGERPRINT_NOTFOUND) return id;
+    // R307S reports 0x0C (FINGERPRINT_DBRANGEFAIL) when the
+    // requested valid slot has no stored template. NOTFOUND (0x09)
+    // is used by fingerprint search when no finger matches.
+    if (rc == FINGERPRINT_DBRANGEFAIL) return id;
   }
   return 0;
 }
