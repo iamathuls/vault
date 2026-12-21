@@ -236,6 +236,7 @@ bool fingerprintAvailable = false;
 bool fingerprintTouchLatched = false;
 String biometricMessage = "";
 uint16_t biometricSelectedID = 0;
+uint8_t biometricPage = 0;
 bool biometricDeleteAllConfirm = false;
 uint32_t fingerprintNextPoll = 0;
 
@@ -1755,7 +1756,7 @@ bool saveVaultPIN(const String &candidate) {
 void drawSettingsTile(int x, int y, const char *label, uint8_t iconType, uint16_t fill) {
   const uint16_t ink = CYAN;
   lcd.fillRoundRect(x, y, 96, 60, 9, fill);
-  lcd.drawRoundRect(x, y, 96, 74, 9, BORDER);
+  lcd.drawRoundRect(x, y, 96, 60, 9, BORDER);
   const int cx = x + 48, cy = y + 21;
 
   if (iconType == 0) { // PIN / shield
@@ -2008,7 +2009,7 @@ void handleSettingsTouch(uint16_t x, uint16_t y) {
     lastActivity = millis(); return;
   }
   if (x >= 16 && x <= 112 && y >= 175 && y <= 234) {
-    biometricMessage = ""; biometricSelectedID = 0; biometricDeleteAllConfirm = false;
+    biometricMessage = ""; biometricSelectedID = 0; biometricPage = 0; biometricDeleteAllConfirm = false;
     currentScreen = BIOMETRICS_SCREEN; lastActivity = millis();
     drawBiometricsScreen(); return;
   }
@@ -2033,6 +2034,9 @@ void drawBiometricsScreen() {
   lcd.drawString(fingerprintAvailable ? "R307S SENSOR CONNECTED" : "R307S SENSOR NOT DETECTED", 120, 47);
 
   uint16_t count = 0;
+  bool paramsOK = fingerprintAvailable && finger.getParameters() == FINGERPRINT_OK;
+  uint16_t maxSlots = paramsOK ? finger.capacity : 64;
+  if (maxSlots == 0 || maxSlots > 200) maxSlots = 127;
   bool countOK = fingerprintAvailable && finger.getTemplateCount() == FINGERPRINT_OK;
   if (countOK) count = finger.templateCount;
   lcd.setTextColor(WHITE, BG);
@@ -2048,32 +2052,26 @@ void drawBiometricsScreen() {
   lcd.drawString("SAVED FINGERPRINT IDS", 14, 126);
 
   if (countOK && count > 0) {
-    int shown = 0;
-    for (uint16_t id = 1; id <= finger.capacity && shown < 4; ++id) {
-      uint8_t rc = finger.loadModel(id);
-      if (rc == FINGERPRINT_OK) {
-        int y = 140 + shown * 27;
+    int found = 0, shown = 0;
+    for (uint16_t id = 1; id <= maxSlots && shown < 4; ++id) {
+      if (finger.loadModel(id) == FINGERPRINT_OK) {
+        if (found++ < biometricPage * 4) continue;
+        int y = 132 + shown * 25;
         uint16_t fill = (biometricSelectedID == id) ? lcd.color565(0, 90, 105) : PANEL;
-        lcd.fillRoundRect(12, y, 216, 23, 4, fill);
-        lcd.drawRoundRect(12, y, 216, 23, 4, BORDER);
+        lcd.fillRoundRect(12, y, 216, 22, 4, fill);
+        lcd.drawRoundRect(12, y, 216, 22, 4, BORDER);
         lcd.setTextDatum(middle_center);
         lcd.setTextColor(WHITE, fill);
         char idText[32];
         snprintf(idText, sizeof(idText), "Fingerprint ID %u", id);
-        lcd.drawString(idText, 120, y + 12);
+        lcd.drawString(idText, 120, y + 11);
         shown++;
       }
     }
-    if (shown == 0) {
-      lcd.setTextDatum(middle_center);
-      lcd.setTextColor(MUTED, BG);
-      lcd.drawString("No readable templates", 120, 174);
-    }
-    if (count > shown) {
-      lcd.setTextDatum(middle_center);
-      lcd.setTextColor(MUTED, BG);
-      char more[32]; snprintf(more, sizeof(more), "+ %u more (scroll not available)", count - shown);
-      lcd.drawString(more, 120, 252);
+    if (shown == 0 && biometricPage > 0) {
+      biometricPage--;
+      drawBiometricsScreen();
+      return;
     }
   } else {
     lcd.setTextDatum(middle_center);
@@ -2081,17 +2079,18 @@ void drawBiometricsScreen() {
     lcd.drawString(countOK ? "No fingerprints enrolled" : "Check sensor wiring / power", 120, 177);
   }
 
-  drawButton(10, 263, 104, 30, "DELETE ID", biometricSelectedID ? RED : PANEL, WHITE);
-  drawButton(126, 263, 104, 30, biometricDeleteAllConfirm ? RED : PANEL,
-             biometricDeleteAllConfirm ? "TAP AGAIN" : "CLEAR ALL", WHITE);
-  drawButton(72, 297, 96, 21, "BACK", PANEL, WHITE);
-
+  drawButton(10, 235, 50, 22, "PREV", PANEL, WHITE);
+  drawButton(180, 235, 50, 22, "NEXT", PANEL, WHITE);
   if (biometricMessage.length()) {
     lcd.setTextDatum(middle_center);
     lcd.setTextColor(RED, BG);
     lcd.setTextSize(1);
-    lcd.drawString(biometricMessage, 120, 247);
+    lcd.drawString(biometricMessage, 120, 260);
   }
+  drawButton(10, 268, 104, 28, "DELETE ID", biometricSelectedID ? RED : PANEL, WHITE);
+  drawButton(126, 268, 104, 28, biometricDeleteAllConfirm ? RED : PANEL,
+             biometricDeleteAllConfirm ? "TAP AGAIN" : "CLEAR ALL", WHITE);
+  drawButton(72, 300, 96, 18, "BACK", PANEL, WHITE);
 }
 
 static bool waitForFingerprintImage(uint32_t timeoutMs) {
@@ -2195,7 +2194,7 @@ static void enrollFingerprint() {
 }
 
 void handleBiometricsTouch(uint16_t x, uint16_t y) {
-  if (y >= 297 && x >= 72 && x <= 168) {
+  if (y >= 300 && x >= 72 && x <= 168) {
     biometricMessage = "";
     currentScreen = SETTINGS_SCREEN;
     drawSettingsScreen();
@@ -2207,19 +2206,22 @@ void handleBiometricsTouch(uint16_t x, uint16_t y) {
     return;
   }
   if (y >= 78 && y <= 112 && x >= 126 && x <= 230) {
-    biometricMessage = "";
+    fingerprintAvailable = finger.verifyPassword();
+    biometricMessage = fingerprintAvailable ? "Sensor connection refreshed" : "Sensor not detected";
     biometricSelectedID = 0;
+    biometricPage = 0;
     drawBiometricsScreen();
     return;
   }
-  if (y >= 140 && y < 248) {
-    int row = (y - 140) / 27;
+  if (y >= 132 && y < 232) {
+    int row = (y - 132) / 25;
     if (row >= 0 && row < 4) {
-      int seen = 0;
-      for (uint16_t id = 1; id <= finger.capacity && seen <= row; ++id) {
+      int seen = 0, target = biometricPage * 4 + row;
+      uint16_t maxSlots = finger.capacity ? finger.capacity : 64;
+      if (maxSlots > 200) maxSlots = 127;
+      for (uint16_t id = 1; id <= maxSlots; ++id) {
         if (finger.loadModel(id) == FINGERPRINT_OK) {
-          if (seen == row) { biometricSelectedID = id; break; }
-          seen++;
+          if (seen++ == target) { biometricSelectedID = id; break; }
         }
       }
       biometricMessage = biometricSelectedID ? "Selected ID; tap DELETE ID" : "No template in that row";
@@ -2227,7 +2229,15 @@ void handleBiometricsTouch(uint16_t x, uint16_t y) {
       return;
     }
   }
-  if (y >= 263 && y <= 293 && x >= 10 && x <= 114) {
+  if (y >= 235 && y <= 257 && x <= 60) {
+    if (biometricPage > 0) biometricPage--;
+    biometricSelectedID = 0; biometricMessage = ""; drawBiometricsScreen(); return;
+  }
+  if (y >= 235 && y <= 257 && x >= 180) {
+    biometricPage++;
+    biometricSelectedID = 0; biometricMessage = ""; drawBiometricsScreen(); return;
+  }
+  if (y >= 268 && y <= 296 && x >= 10 && x <= 114) {
     if (!fingerprintAvailable || !biometricSelectedID) {
       biometricMessage = "Select an enrolled ID first";
     } else if (finger.deleteModel(biometricSelectedID) == FINGERPRINT_OK) {
@@ -2240,7 +2250,7 @@ void handleBiometricsTouch(uint16_t x, uint16_t y) {
     drawBiometricsScreen();
     return;
   }
-  if (y >= 263 && y <= 293 && x >= 126 && x <= 230) {
+  if (y >= 268 && y <= 296 && x >= 126 && x <= 230) {
     if (!fingerprintAvailable) biometricMessage = "Sensor not detected";
     else if (!biometricDeleteAllConfirm) {
       biometricDeleteAllConfirm = true;
