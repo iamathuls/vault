@@ -13,7 +13,8 @@
 #include <sys/time.h>
 #include <time.h>
 #include <HijelHID_BLEKeyboard.h>
-#include <qrcode.h>  
+#include <qrcode.h>
+#include <Adafruit_Fingerprint.h>  
 
 // TFT: ILI9341V, 240 x 320
 #define TFT_SCLK 12
@@ -29,6 +30,11 @@
 #define TOUCH_RST  18
 #define TOUCH_INT  17
 #define TOUCH_ADDR 0x38
+
+// R307S fingerprint module: UART1 and separate touch-detect output
+#define FINGER_RX_PIN 21       // ESP32 RX1 <- sensor TXD
+#define FINGER_TX_PIN 14       // ESP32 TX1 -> sensor RXD
+#define FINGER_TOUCH_PIN 3     // Touch Sense output, powered from 3.3V
 
 
 #define BATTERY_ADC_PIN 9
@@ -224,6 +230,12 @@ public:
 
 LGFX lcd;
 
+HardwareSerial FingerSerial(1);
+Adafruit_Fingerprint finger(&FingerSerial);
+bool fingerprintAvailable = false;
+bool fingerprintTouchLatched = false;
+uint32_t fingerprintNextPoll = 0;
+
 // ----- Screens -----
 
 enum Screen {
@@ -319,6 +331,7 @@ uint16_t CYAN, RED, GREEN, BORDER;
 // ----- Forward declarations -----
 
 void drawPINScreen();
+void processFingerprint();
 void drawHomeScreen();
 void drawQuickSettingsDrawer();
 void handleQuickSettingsTouch(uint16_t x, uint16_t y);
@@ -1193,8 +1206,54 @@ void unlockVault() {
 
 
 
-// Polls the sensor without an enrolment/search loop.
-// A finger must be removed before another attempt.
+// R307S matching. A touch event starts one scan; the finger must be
+// removed before another scan can begin.
+void processFingerprint() {
+  if (!fingerprintAvailable || currentScreen != PIN_SCREEN) return;
+
+  const bool touched = (digitalRead(FINGER_TOUCH_PIN) == HIGH);
+  if (!touched) {
+    fingerprintTouchLatched = false;
+    return;
+  }
+  if (fingerprintTouchLatched || (int32_t)(millis() - fingerprintNextPoll) < 0) return;
+
+  fingerprintTouchLatched = true;
+  fingerprintNextPoll = millis() + 250;
+
+  uint8_t p = finger.getImage();
+  if (p != FINGERPRINT_OK) {
+    Serial.printf("Fingerprint image capture failed: 0x%02X\\n", p);
+    return;
+  }
+
+  p = finger.image2Tz();
+  if (p != FINGERPRINT_OK) {
+    Serial.printf("Fingerprint image conversion failed: 0x%02X\\n", p);
+    setStatus("Try placing finger again", 1500);
+    refreshPINScreen();
+    return;
+  }
+
+  p = finger.fingerSearch();
+  if (p == FINGERPRINT_OK) {
+    Serial.printf("Fingerprint matched template ID %u\\n", finger.fingerID);
+    enteredPIN = "";
+    statusMessage = "";
+    currentScreen = HOME_SCREEN;
+    lastActivity = millis();
+    Serial.println("Vault unlocked with fingerprint.");
+    drawHomeScreen();
+  } else if (p == FINGERPRINT_NOTFOUND) {
+    Serial.println("Fingerprint not recognised.");
+    setStatus("Fingerprint not recognised", 1800);
+    refreshPINScreen();
+  } else {
+    Serial.printf("Fingerprint search error: 0x%02X\\n", p);
+    setStatus("Fingerprint scan failed", 1800);
+    refreshPINScreen();
+  }
+}
 
 
 // =================================================
@@ -2880,6 +2939,15 @@ void setup() {
   Serial.println();
   Serial.println("ES3C28P Password Vault - Stage 7 AOA Add Over Air");
 
+  // Initialise the R307S on UART1. The sensor's TOUCH output is active-HIGH
+  // on this wiring (TOUCH Sense Power is connected to 3.3V).
+  pinMode(FINGER_TOUCH_PIN, INPUT);
+  FingerSerial.begin(57600, SERIAL_8N1, FINGER_RX_PIN, FINGER_TX_PIN);
+  finger.begin(57600);
+  fingerprintAvailable = finger.verifyPassword();
+  Serial.printf("R307S fingerprint sensor: %s\\n",
+                fingerprintAvailable ? "detected" : "NOT detected");
+
   // Use India Standard Time for the device clock display.
   setenv("TZ", "IST-5:30", 1);
   tzset();
@@ -2980,6 +3048,7 @@ void loop() {
 
   processSerialEntry();
   serviceAOA();
+  if (currentScreen == PIN_SCREEN) processFingerprint();
 
   // Redraw masked fields when their brief newest-character preview expires.
   if (currentScreen == ADD_ACCOUNT_SCREEN &&
