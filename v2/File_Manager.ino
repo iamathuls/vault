@@ -190,6 +190,9 @@ void handleFileManagerTouch(uint16_t x, uint16_t y) {
       fileViewerPath = path;
       currentScreen = FILE_IMAGE_SCREEN;
       if (!fileManagerOpenBMP(fileViewerPath)) { currentScreen = FILE_MANAGER_SCREEN; drawFileManagerScreen(); setStatus("Unsupported or damaged BMP", 1800); }
+    } else if (!fileManagerOnFlash &&
+               (lower.endsWith(".wav") || lower.endsWith(".mp3"))) {
+      startAudioPlayback(path);
     }
     return;
   }
