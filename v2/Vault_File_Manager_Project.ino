@@ -367,6 +367,7 @@ void drawVoiceRecorderScreen();
 void handleVoiceRecorderTouch(uint16_t x, uint16_t y);
 void serviceVoiceRecorder();
 void serviceVoicePlayback();
+void startAudioPlayback(const String &path);
 void drawAudioPlaybackScreen();
 void handleAudioPlaybackTouch(uint16_t x, uint16_t y);
 void handleSettingsTouch(uint16_t x, uint16_t y);
