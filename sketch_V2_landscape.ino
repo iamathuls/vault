@@ -231,8 +231,8 @@ LGFX display;\n
  */
 class LandscapeLCD {
   LGFX &d;
-  static int16_t tx(int16_t x, int16_t y) { return y; }
-  static int16_t ty(int16_t x, int16_t y) { return 239 - x; }
+  static int16_t tx(int16_t x, int16_t y) { return 319 - y; }
+  static int16_t ty(int16_t x, int16_t y) { return x; }
 public:
   explicit LandscapeLCD(LGFX &display) : d(display) {}
   void init() { d.init(); }
@@ -244,42 +244,42 @@ public:
   void setTextSize(uint8_t size) { d.setTextSize(size); }
   template<typename T> void setTextDatum(T datum) { d.setTextDatum(datum); }
   template<typename T> void drawString(const T &s, int32_t x, int32_t y) {
-    d.drawString(s, ty(x,y), tx(x,y));
+    d.drawString(tx(x,y), ty(x,y));
   }
   void fillScreen(uint16_t c) { d.fillScreen(c); }
   void fillRect(int32_t x,int32_t y,int32_t w,int32_t h,uint32_t c) {
-    d.fillRect(y, 240-x-w, h, w, c);
+    d.fillRect(320-y-h, x, h, w, c);
   }
   void drawRect(int32_t x,int32_t y,int32_t w,int32_t h,uint32_t c) {
-    d.drawRect(y, 240-x-w, h, w, c);
+    d.drawRect(320-y-h, x, h, w, c);
   }
   void fillRoundRect(int32_t x,int32_t y,int32_t w,int32_t h,int32_t r,uint32_t c) {
-    d.fillRoundRect(y, 240-x-w, h, w, r, c);
+    d.fillRoundRect(320-y-h, x, h, w, r, c);
   }
   void drawRoundRect(int32_t x,int32_t y,int32_t w,int32_t h,int32_t r,uint32_t c) {
-    d.drawRoundRect(y, 240-x-w, h, w, r, c);
+    d.drawRoundRect(320-y-h, x, h, w, r, c);
   }
-  void fillCircle(int32_t x,int32_t y,int32_t r,uint32_t c) { d.fillCircle(y,239-x,r,c); }
-  void drawCircle(int32_t x,int32_t y,int32_t r,uint32_t c) { d.drawCircle(y,239-x,r,c); }
+  void fillCircle(int32_t x,int32_t y,int32_t r,uint32_t c) { d.fillCircle(319-y,x,r,c); }
+  void drawCircle(int32_t x,int32_t y,int32_t r,uint32_t c) { d.drawCircle(319-y,x,r,c); }
   void drawLine(int32_t x0,int32_t y0,int32_t x1,int32_t y1,uint32_t c) {
-    d.drawLine(y0,239-x0,y1,239-x1,c);
+    d.drawLine(319-y0,x0,319-y1,x1,c);
   }
   void drawFastHLine(int32_t x,int32_t y,int32_t w,uint32_t c) {
-    d.drawFastVLine(y,240-x-w,w,c);
+    d.drawFastVLine(319-y,x,w,c);
   }
   void drawFastVLine(int32_t x,int32_t y,int32_t h,uint32_t c) {
-    d.drawFastHLine(y,239-x,h,c);
+    d.drawFastHLine(320-y-h,x,h,c);
   }
   void drawArc(int32_t x,int32_t y,int32_t rx,int32_t ry,float start,float end,uint32_t c) {
-    float a = start - 90.0f, b = end - 90.0f;
+    float a = start + 90.0f, b = end + 90.0f;
     while (a < 0) a += 360.0f;
     while (b < 0) b += 360.0f;
     while (a >= 360.0f) a -= 360.0f;
     while (b >= 360.0f) b -= 360.0f;
-    d.drawArc(y,239-x,rx,ry,a,b,c);
+    d.drawArc(319-y,x,ry,rx,a,b,c);
   }
   void fillTriangle(int32_t x0,int32_t y0,int32_t x1,int32_t y1,int32_t x2,int32_t y2,uint32_t c) {
-    d.fillTriangle(y0,239-x0,y1,239-x1,y2,239-x2,c);
+    d.fillTriangle(319-y0,x0,319-y1,x1,319-y2,x2,c);
   }
 };
 
@@ -1039,7 +1039,7 @@ bool readTouch(uint16_t &x, uint16_t &y) {
   }
 
   x = 239 - rawY;
-  y = 319 - rawX;
+  y = rawX;
 
   return true;
 }
