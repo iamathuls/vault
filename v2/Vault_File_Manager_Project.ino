@@ -1157,7 +1157,6 @@ void drawPINScreen() {
     lcd.drawFastVLine(120, 119, 48, fingerprintAvailable ? CYAN : MUTED);
     lcd.fillRect(116, 151, 9, 44, BG);
 
-    drawButton(75, 258, 90, 42, "", PANEL, WHITE);
     const int keyX[] = {96, 110, 124};
     const int keyY[] = {267, 280, 293};
     for (int r = 0; r < 3; r++) {
